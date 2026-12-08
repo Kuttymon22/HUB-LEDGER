@@ -229,9 +229,8 @@ const isIOS=()=>/iPad|iPhone|iPod/.test(navigator.userAgent)||(navigator.platfor
 const waLink=(phone,text)=>{const d=(phone||'').replace(/\D/g,'');const p=d.length===10?'91'+d:d;return 'https://wa.me/'+p+'?text='+encodeURIComponent(text);};
 const keep=a=>(a||[]).filter(e=>Date.now()-e.ts<H48);
 
-function loadDb(){
-  let d={};
-  try{const r=localStorage.getItem(KEY);if(r)d=JSON.parse(r)||{};}catch(e){}
+function normDb(d){
+  d=d||{};
   return {srs:d.srs||[],balances:d.balances||{},entries:keep(d.entries),reports:d.reports||[],enq:d.enq||[]};
 }
 function useWidth(){const [w,setW]=useState(window.innerWidth);useEffect(()=>{const f=()=>setW(window.innerWidth);window.addEventListener('resize',f);return()=>window.removeEventListener('resize',f);},[]);return w;}
@@ -777,15 +776,17 @@ function Enquiries({db,setDb,say}){
   </div>;
 }
 const TABS=[['dash','Dashboard','LayoutDashboard'],['sr','SR Master','Users'],['cash','Cash Counter','Banknote'],['hist','History','History'],['tally','Scan Tally','ScanLine'],['enq','SR Enquiry','UserPlus']];
-function App(){
-  const [db,setDb]=useState(loadDb);
+function Main({init,user,sync,onLogout}){
+  const [db,setDb]=useState(()=>normDb(init));
+  const [st,setSt]=useState(sync.state);
+  useEffect(()=>{sync.onStatus=setSt;sync.onRemote=d=>setDb(normDb(d));setSt(sync.state);return()=>{sync.onStatus=()=>{};sync.onRemote=null;};},[]);
   const [tab,setTab]=useState('dash');
   const [modal,setModal]=useState(null);
   const [toast,setToast]=useState(null);
   const w=useWidth();
   const ios=useMemo(isIOS,[]);
   const mode=w>=1024?'desktop':ios?'ios':'android';
-  useEffect(()=>{try{localStorage.setItem(KEY,JSON.stringify(db));}catch(e){}},[db]);
+  useEffect(()=>{sync.push(db);},[db]);
   useEffect(()=>{const t=setInterval(()=>setDb(d=>{const k=keep(d.entries);return k.length===d.entries.length?d:{...d,entries:k};}),60000);return()=>clearInterval(t);},[]);
   const tt=useRef(null);
   const say=useCallback(m=>{setToast(m);clearTimeout(tt.current);tt.current=setTimeout(()=>setToast(null),2800);},[]);
@@ -793,13 +794,17 @@ function App(){
   const title=(TABS.find(t=>t[0]===tab)||TABS[0])[1];
   const common={db,setDb,say,setModal,mode,goto};
   const page=tab==='dash'?<Dashboard {...common}/>:tab==='sr'?<SRMaster {...common}/>:tab==='cash'?<Counter {...common}/>:tab==='hist'?<History {...common}/>:tab==='enq'?<Enquiries {...common}/>:<Tally {...common}/>;
-  const backupBtn=<button className="btn btn-sm" onClick={()=>setModal({type:'backup'})} aria-label="Backup and restore"><Ic n="Archive" size={18}/><span className={mode==='desktop'?'':'hidden sm:inline'}>Backup</span></button>;
+  const backupBtn0=<button className="btn btn-sm" onClick={()=>setModal({type:'backup'})} aria-label="Backup and restore"><Ic n="Archive" size={18}/><span className={mode==='desktop'?'':'hidden sm:inline'}>Backup</span></button>;
+  const stTxt={saved:'\u2713 Drive',saving:'Saving\u2026',offline:'Offline',reauth:'Reconnect'}[st]||'';
+  const chip=<button className="btn btn-sm" title={user.email} onClick={()=>{if(st==='reauth')sync.reconnect();else if(st==='offline')sync.flush();}} style={{color:st==='saved'?'#15803d':st==='reauth'||st==='offline'?'#b91c1c':undefined}}>{stTxt}</button>;
+  const outBtn=<button className="btn btn-sm" title={user.email} onClick={()=>{if(confirm('Sign out '+user.email+'?'))onLogout();}}>Logout</button>;
+  const backupBtn=<>{chip}{backupBtn0}{outBtn}</>;
   return <div className={'root m-'+mode}>
     <div className="flex">
       {mode==='desktop'&&<aside className="side">
         <div className="flex items-center gap-3 px-2 pb-4"><div className="logo">HL</div><div><div className="h leading-tight">Hub Ledger</div><div className="mut text-xs">Xpressbees hub in-charge</div></div></div>
         {TABS.map(([k,l,i])=><button key={k} className={'side-i '+(tab===k?'on':'')} onClick={()=>goto(k)}><Ic n={i} size={20}/>{l}</button>)}
-        <div className="mut text-xs mt-auto px-2">Data is stored on this device only. Use Backup to move it.</div>
+        <div className="mut text-xs mt-auto px-2">Data is stored in your Google Drive automatically.</div>
       </aside>}
       <div className="flex-1 min-w-0">
         <header className="hdr"><div className="wrap">
@@ -819,6 +824,151 @@ function App(){
     {toast&&<div className="toast" role="status">{toast}</div>}
   </div>;
 }
+
+/* ===== Google login + Drive sync ===== */
+const CLIENT_ID='311138719637-2no913eedrf7m77e121omcj7bj0s65tn.apps.googleusercontent.com';
+const SCOPES='https://www.googleapis.com/auth/drive.appdata https://www.googleapis.com/auth/userinfo.email';
+const FNAME='HubLedger-data.json';
+const LS_USER='hl_last_user';
+const GA={token:null,exp:0};
+function loadGIS(){return new Promise((res,rej)=>{if(window.google&&google.accounts&&google.accounts.oauth2)return res();const t=document.createElement('script');t.src='https://accounts.google.com/gsi/client';t.onload=res;t.onerror=()=>rej(new Error('Could not load Google sign-in. Check your internet.'));document.head.appendChild(t);});}
+function getToken(prompt,hint){return new Promise((res,rej)=>{
+  const c=google.accounts.oauth2.initTokenClient({client_id:CLIENT_ID,scope:SCOPES,prompt:prompt,login_hint:hint||undefined,
+    callback:r=>{if(r.error)rej(new Error(r.error));else{GA.token=r.access_token;GA.exp=Date.now()+(Number(r.expires_in||3600)-120)*1000;res(r.access_token);}},
+    error_callback:e=>rej(new Error((e&&e.type)||'popup_failed'))});
+  c.requestAccessToken();});}
+const reauthErr=()=>Object.assign(new Error('reauth'),{reauth:true});
+async function gfetch(url,opt){
+  opt=opt||{};
+  if(!GA.token||Date.now()>GA.exp){try{await loadGIS();await getToken('',localStorage.getItem(LS_USER)||'');}catch(e){throw reauthErr();}}
+  const r=await fetch(url,{...opt,headers:{...(opt.headers||{}),Authorization:'Bearer '+GA.token}});
+  if(r.status===401){GA.token=null;throw reauthErr();}
+  if(!r.ok)throw new Error('Drive error '+r.status);
+  return r;
+}
+async function driveFind(){const r=await gfetch('https://www.googleapis.com/drive/v3/files?spaces=appDataFolder&fields=files(id)&q='+encodeURIComponent("name='"+FNAME+"'"));const j=await r.json();return j.files&&j.files[0]?j.files[0].id:null;}
+async function driveRead(id){const r=await gfetch('https://www.googleapis.com/drive/v3/files/'+id+'?alt=media');return r.json();}
+async function driveCreate(data){const b='hlb'+Date.now();const body='--'+b+'\r\nContent-Type: application/json\r\n\r\n'+JSON.stringify({name:FNAME,parents:['appDataFolder']})+'\r\n--'+b+'\r\nContent-Type: application/json\r\n\r\n'+JSON.stringify(data)+'\r\n--'+b+'--';const r=await gfetch('https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart&fields=id',{method:'POST',headers:{'Content-Type':'multipart/related; boundary='+b},body});return (await r.json()).id;}
+async function driveUpdate(id,data){await gfetch('https://www.googleapis.com/upload/drive/v3/files/'+id+'?uploadType=media',{method:'PATCH',headers:{'Content-Type':'application/json'},body:JSON.stringify(data)});}
+
+function makeSync(email,id){
+  const ck=KEY+':'+email, dk=ck+':dirty';
+  const S={id:id,last:'',dirty:localStorage.getItem(dk)==='1',busy:false,timer:null,state:'saved',onStatus:()=>{},onRemote:null};
+  const set=v=>{S.state=v;S.onStatus(v);};
+  const setDirty=v=>{S.dirty=v;try{v?localStorage.setItem(dk,'1'):localStorage.removeItem(dk);}catch(e){}};
+  S.push=db=>{
+    const j=JSON.stringify(db);
+    try{localStorage.setItem(ck,j);}catch(e){}
+    if(j===S.last&&!S.dirty){return;}
+    if(j===S.last){return;}
+    setDirty(true);set('saving');clearTimeout(S.timer);S.timer=setTimeout(S.flush,1500);
+  };
+  S.flush=async()=>{
+    clearTimeout(S.timer);
+    if(!S.dirty)return;
+    if(S.busy){S.timer=setTimeout(S.flush,1000);return;}
+    if(!navigator.onLine){set('offline');return;}
+    S.busy=true;
+    try{
+      const j=localStorage.getItem(ck);const d=JSON.parse(j);
+      if(!S.id)S.id=await driveFind();
+      if(S.id)await driveUpdate(S.id,d);else S.id=await driveCreate(d);
+      S.last=j;
+      if(localStorage.getItem(ck)!==j){S.busy=false;set('saving');S.timer=setTimeout(S.flush,300);return;}
+      setDirty(false);set('saved');
+    }catch(e){set(e.reauth?'reauth':'offline');}
+    S.busy=false;
+  };
+  S.pull=async()=>{
+    if(S.dirty||S.busy||!S.id||!navigator.onLine)return;
+    try{
+      const d=normDb(await driveRead(S.id));const j=JSON.stringify(d);
+      if(S.dirty||j===S.last)return;
+      S.last=j;
+      if(j!==localStorage.getItem(ck)&&S.onRemote)S.onRemote(d);
+      set('saved');
+    }catch(e){if(e.reauth)set('reauth');}
+  };
+  S.reconnect=async()=>{try{await loadGIS();await getToken('',localStorage.getItem(LS_USER)||'');S.dirty?S.flush():S.pull();}catch(e){}};
+  const tick=()=>{S.dirty?S.flush():S.pull();};
+  const iv=setInterval(tick,30000);
+  const vis=()=>{if(document.visibilityState==='visible')tick();};
+  document.addEventListener('visibilitychange',vis);window.addEventListener('online',tick);
+  S.stop=()=>{clearInterval(iv);document.removeEventListener('visibilitychange',vis);window.removeEventListener('online',tick);};
+  return S;
+}
+async function openSession(email){
+  const ck=KEY+':'+email;
+  let cache=null;try{cache=JSON.parse(localStorage.getItem(ck));}catch(e){}
+  const dirty=localStorage.getItem(ck+':dirty')==='1';
+  let id=null,remote=null,reached=true;
+  try{id=await driveFind();if(id)remote=await driveRead(id);}catch(e){if(e.reauth&&!cache)throw e;reached=false;if(!cache)throw new Error('Could not reach Google Drive. Check internet and try again.');}
+  let init,push=false;
+  if(cache&&(dirty||!reached)){init=cache;push=dirty;}
+  else if(remote){init=remote;}
+  else if(cache){init=cache;push=true;}
+  else{let lg=null;try{lg=JSON.parse(localStorage.getItem(KEY));}catch(e){}init=lg||{};push=true;}
+  init=normDb(init);
+  const S=makeSync(email,id);
+  const j=JSON.stringify(init);
+  try{localStorage.setItem(ck,j);}catch(e){}
+  S.last=remote&&!push?j:'';
+  if(push||!reached){S.dirty=true;try{localStorage.setItem(ck+':dirty','1');}catch(e){}S.state=reached?'saving':'offline';setTimeout(S.flush,300);}
+  return {init,sync:S};
+}
+
+function LoginView({busy,err,onGo,noId}){
+  return <div style={{minHeight:'100vh',display:'flex',alignItems:'center',justifyContent:'center',padding:24,background:'var(--bg)'}}>
+    <div className="card" style={{maxWidth:360,width:'100%',padding:28,textAlign:'center'}}>
+      <div className="logo" style={{margin:'0 auto 14px'}}>HL</div>
+      <div className="h" style={{fontSize:22}}>Hub Ledger</div>
+      <div className="mut" style={{margin:'6px 0 20px',fontSize:13}}>Sign in with your Gmail. Your data is saved in that account's Google Drive and follows you on any device.</div>
+      <button className="btn btn-p" style={{width:'100%'}} disabled={busy||noId} onClick={onGo}>{busy?'Please wait\u2026':'Sign in with Google'}</button>
+      {noId&&<div style={{marginTop:14,fontSize:12,color:'#b91c1c'}}>Setup needed: paste your Google OAuth Client ID into CLIENT_ID in the app file.</div>}
+      {err&&<div style={{marginTop:14,fontSize:12,color:'#b91c1c'}}>{err}</div>}
+    </div>
+  </div>;
+}
+function App(){
+  const noId=CLIENT_ID.indexOf('PASTE_')===0;
+  const [phase,setPhase]=useState('boot');
+  const [err,setErr]=useState('');
+  const [sess,setSess]=useState(null);
+  const go=async(interactive)=>{
+    setErr('');setPhase('busy');
+    const hint=localStorage.getItem(LS_USER)||'';
+    try{
+      if(!interactive&&hint&&!navigator.onLine){
+        const ck=KEY+':'+hint;
+        if(localStorage.getItem(ck)){const s=await openSession(hint);setSess({...s,email:hint});setPhase('app');return;}
+      }
+      await loadGIS();
+      await getToken(interactive?'select_account':'',interactive?'':hint);
+      const u=await (await gfetch('https://www.googleapis.com/oauth2/v3/userinfo')).json();
+      if(!u.email)throw new Error('Could not read your Google email.');
+      localStorage.setItem(LS_USER,u.email);
+      const s=await openSession(u.email);
+      setSess({...s,email:u.email});setPhase('app');
+    }catch(e){
+      setPhase('login');
+      if(interactive)setErr(e.reauth?'Sign-in expired. Try again.':String(e.message||e));
+    }
+  };
+  useEffect(()=>{if(noId){setPhase('login');return;}if(localStorage.getItem(LS_USER))go(false);else setPhase('login');},[]);
+  const logout=async()=>{
+    const S=sess.sync;
+    try{if(S.dirty)await S.flush();}catch(e){}
+    if(S.dirty){if(!confirm('Some changes are not synced to Drive yet and will be lost. Sign out anyway?'))return;}
+    S.stop();
+    try{localStorage.removeItem(KEY+':'+sess.email);localStorage.removeItem(KEY+':'+sess.email+':dirty');localStorage.removeItem(LS_USER);}catch(e){}
+    try{if(GA.token&&window.google)google.accounts.oauth2.revoke(GA.token,()=>{});}catch(e){}
+    GA.token=null;setSess(null);setPhase('login');
+  };
+  if(phase==='app'&&sess)return <Main key={sess.email} init={sess.init} sync={sess.sync} user={{email:sess.email}} onLogout={logout}/>;
+  if(phase==='boot')return <div style={{minHeight:'100vh'}}/>;
+  return <LoginView busy={phase==='busy'} err={err} onGo={()=>go(true)} noId={noId}/>;
+}
+
 ReactDOM.createRoot(document.getElementById('root')).render(<App/>);
 </script>
 

@@ -609,27 +609,29 @@ function useVoice(append,say){
   return {on,live,toggle};
 }
 
+function normLink(v){const t=(v||'').trim();if(!t)return '';return /^https?:\/\//i.test(t)?t:'https://'+t;}
 function tallyText(reports){
   const g={};reports.forEach(r=>{(g[r.srName]=g[r.srName]||[]).push(r);});
   let t='*Scan Tally Report*\n'+niceDate(todayStr())+' · '+reports.length+' shipment'+(reports.length===1?'':'s')+'\n';
-  Object.keys(g).forEach(n=>{t+='\n*'+n+'* ('+g[n].length+')\n';g[n].forEach((r,i)=>{t+=(i+1)+'. '+r.awb+(r.pincode?' · '+r.pincode:'')+' · '+r.status.toUpperCase()+(r.remarks?' · '+r.remarks:'')+'\n';});});
+  Object.keys(g).forEach(n=>{t+='\n*'+n+'* ('+g[n].length+')\n';g[n].forEach((r,i)=>{t+=(i+1)+'. '+r.awb+(r.pincode?' · '+r.pincode:'')+' · '+r.status.toUpperCase()+(r.remarks?' · '+r.remarks:'')+(r.link?'\n   CCTV: '+r.link:'')+'\n';});});
   return t;
 }
 function Tally({db,setDb,say,mode,goto}){
-  const [f,setF]=useState({awb:'',srId:'',pin:'',status:'Suspect',rem:''});
+  const [f,setF]=useState({awb:'',srId:'',pin:'',status:'Suspect',rem:'',link:''});
   const [cf,setCf]=useConfirm();
   const voice=useVoice(t=>setF(p=>({...p,rem:p.rem?p.rem+(/^\s/.test(t)?t:' '+t):t.trim()})),say);
   const add=()=>{
     const awb=f.awb.trim();const sr=db.srs.find(s=>s.id===f.srId);
     if(!awb){say('Enter the AWB number');return;}
     if(!sr){say('Select an SR');return;}
-    setDb(d=>({...d,reports:[{id:uid(),ts:Date.now(),awb,srId:sr.id,srName:sr.name,pincode:f.pin.trim(),status:f.status,remarks:f.rem.trim(),date:todayStr()},...d.reports]}));
-    setF({...f,awb:'',pin:'',rem:''});say('Report added');
+    setDb(d=>({...d,reports:[{id:uid(),ts:Date.now(),awb,srId:sr.id,srName:sr.name,pincode:f.pin.trim(),status:f.status,remarks:f.rem.trim(),link:normLink(f.link),date:todayStr()},...d.reports]}));
+    setF({...f,awb:'',pin:'',rem:'',link:''});say('Report added');
   };
   const del=r=>{if(cf!==r.id){setCf(r.id);return;}setDb(d=>({...d,reports:d.reports.filter(x=>x.id!==r.id)}));setCf(null);say('Report cleared');};
   const reports=db.reports;
   const text=tallyText(reports);
   const nSus=reports.filter(r=>r.status==='Suspect').length,nLost=reports.length-nSus;
+  const Lk=({u})=>/^https?:\/\//i.test(u||'')?<a href={u} target="_blank" rel="noopener noreferrer" className="font-semibold" style={{color:'var(--accent-text)',textDecoration:'underline'}}>View CCTV / evidence</a>:<span className="mut">—</span>;
   const Badge=({s})=><span className={'pill '+(s==='Lost'?'lost':'sus')}>{s}</span>;
   const DelBtn=({r})=><button className={'btn btn-sm '+(cf===r.id?'btn-dc':'btn-d')} onClick={()=>del(r)} aria-label={'Delete '+r.awb}><Ic n="Trash2" size={18}/>{cf===r.id?'Confirm':'Delete'}</button>;
   if(!db.srs.length)return <Empty title="Add SRs first" text="Reports are logged against an SR from SR Master."><button className="btn btn-p" onClick={()=>goto('sr')}>Open SR Master</button></Empty>;
@@ -648,6 +650,7 @@ function Tally({db,setDb,say,mode,goto}){
         </div>
       </div>
       <Field label="Remarks" hint={voice.on?(voice.live?voice.live+' …':'Listening… speak in Malayalam'):'Tap the mic and speak in Malayalam, or type'}><div className="flex gap-2"><input className="inp" id="t-rem" value={f.rem} onChange={e=>setF({...f,rem:e.target.value})} placeholder="What happened?"/><button type="button" className="ib" style={voice.on?{background:'var(--down)',borderColor:'var(--down)',color:'#fff',width:52,height:52}:{width:52,height:52}} onClick={voice.toggle} aria-label={voice.on?'Stop voice typing':'Start voice typing'} aria-pressed={voice.on}><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><rect x="9" y="2" width="6" height="12" rx="3"/><path d="M5 11a7 7 0 0 0 14 0"/><line x1="12" y1="18" x2="12" y2="22"/><line x1="8" y1="22" x2="16" y2="22"/></svg></button></div></Field>
+      <Field label="CCTV / evidence link" hint="Paste the Google Drive link of the CCTV footage, video or photo"><input className="inp" id="t-link" inputMode="url" autoCapitalize="none" autoCorrect="off" value={f.link} onChange={e=>setF({...f,link:e.target.value})} placeholder="https://drive.google.com/..."/></Field>
       <button className="btn btn-p" onClick={add}><Ic n="Plus"/>Add Report</button>
     </div>
     <div className="flex flex-wrap items-center gap-2">
@@ -656,13 +659,14 @@ function Tally({db,setDb,say,mode,goto}){
       <a className="btn btn-sm" style={{color:'#17A34A'}} href={waLink('',text)} target="_blank" rel="noopener noreferrer"><Ic n="MessageCircle" size={18}/>Share via WhatsApp</a></>}
     </div>
     {!reports.length?<Empty title="Nothing open" text="Shipments you log as suspect or lost will be listed here until you clear them."/>:
-    mode==='desktop'?<div className="card scroll-x" style={{padding:0}}><table className="tb"><thead><tr><th>AWB</th><th>SR</th><th>Pincode</th><th>Status</th><th>Date</th><th>Remarks</th><th></th></tr></thead><tbody>
-      {reports.map(r=><tr key={r.id}><td className="num font-semibold">{r.awb}</td><td>{r.srName}</td><td className="num">{r.pincode||'—'}</td><td><Badge s={r.status}/></td><td className="whitespace-nowrap">{niceDate(r.date)}</td><td style={{maxWidth:280}}>{r.remarks||'—'}</td><td className="text-right"><DelBtn r={r}/></td></tr>)}
+    mode==='desktop'?<div className="card scroll-x" style={{padding:0}}><table className="tb"><thead><tr><th>AWB</th><th>SR</th><th>Pincode</th><th>Status</th><th>Date</th><th>Remarks</th><th>CCTV link</th><th></th></tr></thead><tbody>
+      {reports.map(r=><tr key={r.id}><td className="num font-semibold">{r.awb}</td><td>{r.srName}</td><td className="num">{r.pincode||'—'}</td><td><Badge s={r.status}/></td><td className="whitespace-nowrap">{niceDate(r.date)}</td><td style={{maxWidth:280}}>{r.remarks||'—'}</td><td><Lk u={r.link}/></td><td className="text-right"><DelBtn r={r}/></td></tr>)}
     </tbody></table></div>:
     <div className="flex flex-col gap-3">{reports.map(r=><div className="card flex flex-col gap-2" key={r.id}>
       <div className="flex items-start justify-between gap-2"><div className="num font-bold break-all">{r.awb}</div><Badge s={r.status}/></div>
       <div className="text-sm"><span className="font-semibold">{r.srName}</span><span className="mut"> · {r.pincode||'no pincode'} · {niceDate(r.date)}</span></div>
       {r.remarks&&<div className="mut text-sm">{r.remarks}</div>}
+      {r.link&&<div className="text-sm"><Lk u={r.link}/></div>}
       <div className="flex justify-end"><DelBtn r={r}/></div>
     </div>)}</div>}
   </div>;

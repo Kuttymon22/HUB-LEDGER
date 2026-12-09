@@ -523,12 +523,23 @@ function Counter({db,setDb,say,setModal,mode,goto}){
 }
 
 /* ---------- TAB 4 History ---------- */
-function History({db,setModal,goto}){
+function History({db,setDb,say,setModal,goto}){
+  const [cf,setCf]=useConfirm();
+  const delEntry=e=>{
+    if(cf!==e.id){setCf(e.id);return;}
+    /* Undo this slip's effect on the SR balance, but only if nothing changed the balance after it */
+    const cur=db.balances[e.srId]||0;
+    const canRevert=e.srId&&e.balanceAfter!==undefined&&cur===e.balanceAfter&&db.srs.some(s=>s.id===e.srId);
+    const prev=e.pending!==0?-e.pending:e.balanceAfter-e.diff;
+    setDb(d=>({...d,entries:d.entries.filter(x=>x.id!==e.id),balances:canRevert?{...d.balances,[e.srId]:prev}:d.balances}));
+    setCf(null);
+    say(canRevert?'Entry removed. '+e.srName+'’s balance restored.':'Entry removed. Balance left unchanged, adjust it from the Dashboard if needed.');
+  };
   const list=keep(db.entries).sort((a,b)=>b.ts-a.ts);
   const groups={};list.forEach(e=>{(groups[e.date]=groups[e.date]||[]).push(e);});
   const dates=Object.keys(groups).sort().reverse();
   return <div className="flex flex-col gap-4">
-    <div className="card mut text-sm">Counting slips stay here for 48 hours, then clear automatically. Shortage and excess balances on the Dashboard are never removed by this.</div>
+    <div className="card mut text-sm">Counting slips stay here for 48 hours, then clear automatically. Made a wrong entry? Tap the bin icon twice to remove it right away; the SR’s balance goes back to what it was before that entry.</div>
     {!list.length&&<Empty title="No saved slips" text="Entries saved from Cash Counter will appear here."><button className="btn btn-p" onClick={()=>goto('cash')}>Open Cash Counter</button></Empty>}
     {dates.map(dt=><div key={dt} className="flex flex-col gap-3">
       <div className="lbl">{niceDate(dt)}</div>
@@ -544,7 +555,10 @@ function History({db,setModal,goto}){
           <div className="row" style={{padding:'2px 0'}}><span className="mut">Physical cash</span><span className="num font-semibold">{inr(e.physical)}</span></div>
           <div className="row" style={{padding:'2px 0'}}><span className="mut">System COD</span><span className="num font-semibold">{inr(e.system)}</span></div>
           {e.pending!==0&&<div className="row" style={{padding:'2px 0'}}><span className="mut">Pending {e.pending>0?'shortage':'excess'} included</span><span className="num font-semibold">{e.pending>0?'+':'−'} {inr(e.pending)}</span></div>}
-          <button className="btn btn-sm mt-1" onClick={()=>setModal({type:'img',src:drawReceipt(e),name:`${e.srName}-${e.date}.png`.replace(/[^A-Za-z0-9._-]+/g,'-')})}><Ic n="Download" size={18}/>Download PNG</button>
+          <div className="flex items-center gap-2 mt-1">
+            <button className="btn btn-sm flex-1" onClick={()=>setModal({type:'img',src:drawReceipt(e),name:`${e.srName}-${e.date}.png`.replace(/[^A-Za-z0-9._-]+/g,'-')})}><Ic n="Download" size={18}/>Download PNG</button>
+            <button className={'btn btn-sm '+(cf===e.id?'btn-dc':'btn-d')} onClick={()=>delEntry(e)} aria-label={'Delete entry for '+e.srName} title="Delete this entry">{cf===e.id?'Confirm':<Ic n="Trash2" size={18}/>}</button>
+          </div>
         </div>;})}
       </div>
     </div>)}

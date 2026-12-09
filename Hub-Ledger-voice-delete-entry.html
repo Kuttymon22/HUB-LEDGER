@@ -1,0 +1,1001 @@
+<!doctype html><html lang="ml"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
+<title>Hub Ledger</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="theme-color" content="#F5A100">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Space+Grotesk:wght@500;600;700&display=swap">
+<script src="https://cdn.tailwindcss.com/3.4.17"></script>
+<style>
+/* Layout: desktop = sticky left sidebar + 2-col counter; Android = MD3 bottom bar; iOS = frosted tab bar + grouped cards */
+:root{
+  --bg:#F1F3F6; --surface:#FFFFFF; --surface2:#EAEDF2; --hdr:#F1F3F6;
+  --fg:#14181F; --muted:#5B6574; --line:#DCE0E7;
+  --accent:#F5A100; --accent-ink:#1A1300; --accent-soft:#FDEBC2; --accent-text:#8A5A00;
+  --up:#0B8A43; --up-bg:#DCF4E5; --down:#D32232; --down-bg:#FDE2E5;
+  --warn:#9A6200; --warn-bg:#FCEFCF; --flat:#5B6574; --flat-bg:#E4E8EE;
+  --hf:'Space Grotesk',Inter,system-ui,sans-serif;
+}
+@media (prefers-color-scheme: dark){
+  :root:not([data-theme="light"]){
+    --bg:#0E1116; --surface:#171B22; --surface2:#1F252E; --hdr:#0E1116;
+    --fg:#E9ECF1; --muted:#9AA4B2; --line:#2A313C;
+    --accent:#FFB520; --accent-ink:#1A1300; --accent-soft:#3A2B07; --accent-text:#FFB520;
+    --up:#3DD68C; --up-bg:#10301F; --down:#FF6B76; --down-bg:#3A1519;
+    --warn:#F5C256; --warn-bg:#35280A; --flat:#9AA4B2; --flat-bg:#232A34;
+    color-scheme:dark;
+  }
+}
+:root[data-theme="dark"]{
+    --bg:#0E1116; --surface:#171B22; --surface2:#1F252E; --hdr:#0E1116;
+    --fg:#E9ECF1; --muted:#9AA4B2; --line:#2A313C;
+    --accent:#FFB520; --accent-ink:#1A1300; --accent-soft:#3A2B07; --accent-text:#FFB520;
+    --up:#3DD68C; --up-bg:#10301F; --down:#FF6B76; --down-bg:#3A1519;
+    --warn:#F5C256; --warn-bg:#35280A; --flat:#9AA4B2; --flat-bg:#232A34;
+    color-scheme:dark;
+}
+*{-webkit-tap-highlight-color:transparent}
+body{background:var(--bg);color:var(--fg);font-family:Inter,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;font-size:15px;line-height:1.45;-webkit-overflow-scrolling:touch;overscroll-behavior-y:contain}
+body::before{content:"";position:fixed;inset:0 0 auto;height:env(safe-area-inset-top,0px);z-index:60;background:var(--hdr)}
+.m-ios{--bg:#F2F2F7;--hdr:#F2F2F7}
+@media (prefers-color-scheme: dark){:root:not([data-theme="light"]) .m-ios{--bg:#000;--hdr:#000;--surface:#1C1C1E;--surface2:#2C2C2E}}
+:root[data-theme="dark"] .m-ios{--bg:#000;--hdr:#000;--surface:#1C1C1E;--surface2:#2C2C2E}
+.root{min-height:100vh;background:var(--bg)}
+.wrap{padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));max-width:1180px;margin:0 auto}
+.hdr{position:sticky;top:env(safe-area-inset-top,0px);z-index:50;background:var(--hdr);border-bottom:1px solid var(--line)}
+.m-ios .hdr{border-bottom:.5px solid var(--line)}
+.hdr .wrap{display:flex;align-items:center;gap:12px;min-height:60px}
+.logo{width:34px;height:34px;border-radius:9px;background:var(--accent);color:var(--accent-ink);display:grid;place-items:center;font-family:var(--hf);font-weight:700;flex:none}
+.h{font-family:var(--hf);font-weight:600;letter-spacing:-.01em}
+.t1{font-family:var(--hf);font-weight:700;font-size:1.35rem;letter-spacing:-.02em}
+.mut{color:var(--muted)}
+.lbl{font-size:.72rem;letter-spacing:.06em;text-transform:uppercase;color:var(--muted);font-weight:600}
+.num{font-family:var(--hf);font-variant-numeric:tabular-nums}
+main.pg{padding-top:18px;padding-bottom:calc(104px + env(safe-area-inset-bottom,0px))}
+.m-desktop main.pg{padding-bottom:48px}
+/* cards */
+.card{background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:16px}
+.m-android .card{border:none;border-radius:16px;box-shadow:0 1px 2px rgba(0,0,0,.14),0 2px 8px rgba(0,0,0,.08)}
+.m-ios .card{border:none;border-radius:20px;box-shadow:none}
+/* controls */
+.inp{width:100%;min-height:48px;padding:0 14px;border-radius:12px;background:var(--surface2);border:1px solid var(--line);color:var(--fg);font-size:16px;font-family:inherit;outline:none}
+textarea.inp{padding:12px 14px;min-height:110px;line-height:1.4}
+.m-desktop .inp{min-height:40px;font-size:14px}
+.m-desktop textarea.inp{min-height:110px}
+.inp:focus-visible,.btn:focus-visible,.ib:focus-visible,.nav-i:focus-visible,.side-i:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+select.inp{appearance:none;background-image:linear-gradient(45deg,transparent 50%,var(--muted) 50%),linear-gradient(135deg,var(--muted) 50%,transparent 50%);background-position:calc(100% - 20px) 50%,calc(100% - 14px) 50%;background-size:6px 6px;background-repeat:no-repeat;padding-right:36px}
+.btn{min-height:48px;padding:0 18px;border-radius:12px;font-weight:600;font-size:.95rem;display:inline-flex;align-items:center;justify-content:center;gap:8px;border:1px solid var(--line);background:var(--surface);color:var(--fg);cursor:pointer;text-decoration:none;white-space:nowrap}
+.m-desktop .btn{min-height:40px}
+.btn:active{transform:scale(.98)}
+.btn-p{background:var(--accent);border-color:var(--accent);color:var(--accent-ink)}
+.btn-g{background:var(--surface2)}
+.btn-d{color:var(--down)}
+.btn-dc{background:var(--down);border-color:var(--down);color:#fff}
+.btn-sm{min-height:44px;padding:0 14px;font-size:.88rem}
+.m-desktop .btn-sm{min-height:36px}
+.ib{width:44px;height:44px;border-radius:12px;display:inline-grid;place-items:center;border:1px solid var(--line);background:var(--surface);color:var(--fg);cursor:pointer;flex:none;text-decoration:none}
+.m-desktop .ib{width:38px;height:38px}
+.seg{display:flex;gap:6px;background:var(--surface2);padding:4px;border-radius:14px}
+.seg button{flex:1;min-height:44px;border-radius:10px;font-weight:600;font-size:.9rem;color:var(--muted);padding:6px 10px;cursor:pointer}
+.seg button.on{background:var(--surface);color:var(--fg);box-shadow:0 1px 3px rgba(0,0,0,.15)}
+/* ticker */
+.tk{display:inline-flex;align-items:center;gap:6px;padding:7px 13px;border-radius:999px;font-family:var(--hf);font-weight:700;font-variant-numeric:tabular-nums;font-size:1rem;white-space:nowrap}
+.tk.up{background:var(--up-bg);color:var(--up)}
+.tk.down{background:var(--down-bg);color:var(--down)}
+.tk.flat{background:var(--flat-bg);color:var(--flat)}
+.tk.big{font-size:1.25rem;padding:9px 16px}
+.pill{display:inline-flex;align-items:center;gap:6px;padding:4px 10px;border-radius:999px;font-size:.78rem;font-weight:600}
+.pill.sus{background:var(--warn-bg);color:var(--warn)}
+.pill.lost{background:var(--down-bg);color:var(--down)}
+.pill.dn{background:var(--down-bg);color:var(--down)}.pill.upp{background:var(--up-bg);color:var(--up)}.pill.fl{background:var(--flat-bg);color:var(--flat)}
+/* nav */
+.nav{position:fixed;left:0;right:0;bottom:0;z-index:55;display:flex;justify-content:space-around;padding:8px max(8px,env(safe-area-inset-right,0px)) calc(8px + env(safe-area-inset-bottom,0px)) max(8px,env(safe-area-inset-left,0px))}
+.m-android .nav{background:var(--surface2);padding-top:10px}
+.m-ios .nav{background:color-mix(in srgb,var(--surface) 72%,transparent);-webkit-backdrop-filter:saturate(180%) blur(20px);backdrop-filter:saturate(180%) blur(20px);border-top:.5px solid var(--line);padding-top:6px}
+.nav-i{flex:1;min-width:0;min-height:56px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;color:var(--muted);font-size:.72rem;font-weight:500;cursor:pointer}
+.nav-i span.lb{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.m-android .nav-i .ic{width:64px;height:32px;border-radius:16px;display:grid;place-items:center;transition:background .15s}
+.m-android .nav-i.on .ic{background:var(--accent-soft);color:var(--accent-text)}
+.m-android .nav-i.on{color:var(--fg);font-weight:600}
+.m-ios .nav-i{font-size:.64rem;min-height:50px;gap:3px}
+.m-ios .nav-i.on{color:var(--accent-text)}
+.side{width:244px;flex:none;position:sticky;top:0;height:100vh;padding:20px 14px;border-right:1px solid var(--line);background:var(--surface);display:flex;flex-direction:column;gap:6px}
+.side-i{display:flex;align-items:center;gap:12px;min-height:44px;padding:0 14px;border-radius:10px;font-weight:500;color:var(--muted);cursor:pointer;text-align:left;width:100%}
+.side-i:hover{background:var(--surface2)}
+.side-i.on{background:var(--accent-soft);color:var(--accent-text);font-weight:600}
+/* modal */
+.ov{position:fixed;inset:0;z-index:80;background:rgba(5,8,12,.55);display:flex;align-items:flex-end;justify-content:center}
+.m-desktop .ov{align-items:center}
+.sheet{background:var(--surface);color:var(--fg);width:100%;max-width:580px;max-height:92vh;overflow:auto;border-radius:24px 24px 0 0;padding:20px max(16px,env(safe-area-inset-left,0px)) calc(20px + env(safe-area-inset-bottom,0px)) max(16px,env(safe-area-inset-left,0px))}
+.m-desktop .sheet{border-radius:16px;padding:22px}
+.toast{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(92px + env(safe-area-inset-bottom,0px));z-index:90;background:var(--fg);color:var(--bg);padding:11px 18px;border-radius:999px;font-weight:500;font-size:.9rem;max-width:calc(100vw - 32px);box-shadow:0 6px 20px rgba(0,0,0,.25)}
+.m-desktop .toast{bottom:28px}
+.denom{display:grid;grid-template-columns:84px minmax(0,1fr) 92px;gap:10px;align-items:center;padding:8px 0;border-bottom:1px solid var(--line)}
+.denom:last-child{border-bottom:none}
+.dv{font-family:var(--hf);font-weight:700;font-size:1.1rem}
+.sub{text-align:right;font-family:var(--hf);font-variant-numeric:tabular-nums;font-weight:600}
+.row{display:flex;justify-content:space-between;gap:12px;align-items:baseline;padding:7px 0}
+.sticky-sum{position:sticky;top:calc(env(safe-area-inset-top,0px) + 80px)}
+table.tb{width:100%;border-collapse:collapse}
+.tb th{text-align:left;font-size:.72rem;letter-spacing:.06em;text-transform:uppercase;color:var(--muted);padding:10px 12px;border-bottom:1px solid var(--line)}
+.tb td{padding:12px;border-bottom:1px solid var(--line);vertical-align:top}
+.tb tr:last-child td{border-bottom:none}
+.scroll-x{overflow-x:auto}
+.chip{display:inline-flex;gap:6px;align-items:center;font-size:.82rem;font-weight:600;padding:6px 12px;border-radius:999px;background:var(--surface);border:1px solid var(--line)}
+.m-ios .chip{border:none}
+@media (prefers-reduced-motion: reduce){*{transition:none!important;animation:none!important}}
+/* ===== Fintech minimal redesign ===== */
+:root{--bg:#F8FAFC;--surface:#FFFFFF;--surface2:#F1F5F9;--hdr:#FFFFFF;--fg:#0F172A;--muted:#64748B;--line:#E2E8F0;--accent:#0F172A;--accent-ink:#FFFFFF;--accent-soft:#EEF2FF;--accent-text:#1E3A8A;--up:#059669;--up-bg:#ECFDF5;--down:#DC2626;--down-bg:#FEF2F2;--warn:#B45309;--warn-bg:#FFFBEB;--flat:#64748B;--flat-bg:#F1F5F9;--hf:Inter,system-ui,-apple-system,sans-serif}
+@media (prefers-color-scheme: dark){:root:not([data-theme="light"]){--bg:#0B1120;--surface:#111827;--surface2:#1E293B;--hdr:#111827;--fg:#F1F5F9;--muted:#94A3B8;--line:#1F2937;--accent:#E2E8F0;--accent-ink:#0F172A;--accent-soft:#1E293B;--accent-text:#93C5FD;--up:#34D399;--up-bg:#052E22;--down:#F87171;--down-bg:#3B1114;--warn:#FBBF24;--warn-bg:#2A2008;--flat:#94A3B8;--flat-bg:#1E293B}}
+:root[data-theme="dark"]{--bg:#0B1120;--surface:#111827;--surface2:#1E293B;--hdr:#111827;--fg:#F1F5F9;--muted:#94A3B8;--line:#1F2937;--accent:#E2E8F0;--accent-ink:#0F172A;--accent-soft:#1E293B;--accent-text:#93C5FD;--up:#34D399;--up-bg:#052E22;--down:#F87171;--down-bg:#3B1114;--warn:#FBBF24;--warn-bg:#2A2008;--flat:#94A3B8;--flat-bg:#1E293B}
+body,.m-ios,.m-android,.m-desktop{font-variant-numeric:tabular-nums}
+.m-ios,.m-android{--bg:#F8FAFC;--hdr:#FFFFFF}
+@media (prefers-color-scheme: dark){:root:not([data-theme="light"]) .m-ios,:root:not([data-theme="light"]) .m-android{--bg:#0B1120;--hdr:#111827;--surface:#111827;--surface2:#1E293B}}
+.hdr,.m-ios .hdr{background:var(--hdr);border-bottom:1px solid var(--line)}
+.logo{background:#0F172A;color:#fff;border-radius:8px;font-size:.8rem;letter-spacing:.02em}
+.t1{font-size:1.2rem;font-weight:700;color:var(--fg)}
+.h{font-weight:600}
+.lbl{font-weight:600;letter-spacing:.05em;font-size:.7rem}
+.card,.m-android .card,.m-ios .card{background:var(--surface);border:1px solid var(--line);border-radius:12px;box-shadow:none;padding:20px}
+.inp{background:var(--surface);border:1px solid var(--line);border-radius:10px;min-height:52px;padding:0 16px;font-variant-numeric:tabular-nums}
+.m-desktop .inp{min-height:44px}
+.inp:focus{border-color:#1E3A8A;box-shadow:0 0 0 3px rgba(30,58,138,.12)}
+.inp:focus-visible,.btn:focus-visible,.ib:focus-visible,.nav-i:focus-visible,.side-i:focus-visible,.wl-r:focus-visible{outline:2px solid #1E3A8A;outline-offset:2px}
+.btn,.ib{border-radius:10px;box-shadow:none;font-weight:600}
+.btn-p{background:#0F172A;border-color:#0F172A;color:#fff}
+.btn-p:hover{background:#1E3A8A;border-color:#1E3A8A}
+:root[data-theme="dark"] .btn-p{background:#E2E8F0;border-color:#E2E8F0;color:#0F172A}
+.btn-g{background:var(--surface2);border-color:var(--surface2)}
+.btn-d{color:var(--down)}
+.seg{background:var(--surface2);border-radius:10px}
+.seg button{border-radius:8px}
+.seg button.on{background:var(--surface);color:var(--fg);box-shadow:0 0 0 1px var(--line)}
+.tk{border-radius:999px;padding:5px 12px;font-size:.88rem;font-weight:600;letter-spacing:0}
+.tk.big{font-size:1.15rem;padding:8px 16px}
+.pill{font-weight:600}
+.chip,.m-ios .chip{border:1px solid var(--line);background:var(--surface);font-weight:600;font-size:.8rem}
+.mut,.sub-mut{color:var(--muted)}
+/* watchlist */
+.wl{padding:0;overflow:hidden}
+.wl-r{display:flex;align-items:center;gap:12px;padding:14px 18px;border-bottom:1px solid var(--line);cursor:pointer;background:var(--surface)}
+.wl-r:last-child{border-bottom:none}
+.wl-r:hover{background:var(--surface2)}
+.wl-n{font-weight:700;font-size:.95rem;color:var(--fg)}
+.wl-s{font-size:.8rem;color:var(--muted);font-variant-numeric:tabular-nums}
+.wl-r .ib{width:36px;height:36px;border-color:transparent;background:transparent;color:var(--muted)}
+.wl-r .ib:hover{background:var(--surface2);color:#059669}
+.wl-hint{font-size:.8rem;color:var(--muted)}
+/* denominations */
+.denom{grid-template-columns:76px minmax(0,1fr) 104px;gap:16px;padding:14px 0;border-bottom:1px solid var(--line)}
+.denom .inp{min-height:54px;text-align:right;font-size:18px;font-weight:600}
+.dv{font-family:var(--hf);font-weight:700;font-size:1.05rem;color:var(--fg)}
+.sub{font-weight:600;color:var(--fg)}
+.sticky-sum{top:calc(env(safe-area-inset-top,0px) + 76px)}
+/* tables */
+.tb th{font-weight:600;letter-spacing:.05em;background:var(--bg)}
+.tb td{padding:14px 12px;font-variant-numeric:tabular-nums}
+/* nav: mobile */
+.nav,.m-android .nav,.m-ios .nav{background:var(--surface);border-top:1px solid var(--line);-webkit-backdrop-filter:none;backdrop-filter:none;padding-top:0}
+.nav-i,.m-ios .nav-i{position:relative;min-height:58px;gap:4px;font-size:.68rem;font-weight:500;color:var(--muted)}
+.nav-i svg,.side-i svg{stroke-width:1.6}
+.m-android .nav-i .ic{width:auto;height:auto;background:none}
+.m-android .nav-i.on .ic,.m-ios .nav-i.on .ic{background:none}
+.nav-i.on,.m-android .nav-i.on,.m-ios .nav-i.on{color:#1E3A8A;font-weight:600}
+:root[data-theme="dark"] .nav-i.on{color:#93C5FD}
+.nav-i.on::before{content:"";position:absolute;top:0;left:30%;right:30%;height:2px;border-radius:0 0 2px 2px;background:currentColor}
+/* nav: desktop sidebar */
+.side{background:var(--surface);border-right:1px solid var(--line);gap:2px}
+.side-i{position:relative;border-radius:8px;font-weight:500;color:var(--muted);padding:0 14px}
+.side-i:hover{background:var(--surface2);color:var(--fg)}
+.side-i.on{background:var(--surface2);color:#1E3A8A;font-weight:600}
+:root[data-theme="dark"] .side-i.on{color:#93C5FD}
+.side-i.on::before{content:"";position:absolute;left:0;top:10px;bottom:10px;width:3px;border-radius:0 3px 3px 0;background:currentColor}
+/* overlays */
+.ov{background:rgba(15,23,42,.45)}
+.sheet{border:1px solid var(--line);box-shadow:none}
+.toast{background:#0F172A;color:#fff;box-shadow:none;border-radius:10px}
+.bdg{min-width:18px;height:18px;padding:0 5px;border-radius:9px;background:var(--down);color:#fff;font-size:11px;font-weight:700;display:inline-grid;place-items:center}
+.nav-i .bdg{position:absolute;top:4px;left:calc(50% + 8px)}
+.side-i .bdg{margin-left:auto}
+.enq-alert{display:flex;align-items:center;gap:12px;width:100%;text-align:left;border-color:var(--warn);background:var(--warn-bg)}
+button.enq-alert{cursor:pointer}
+.nav-i{font-size:.64rem}
+</style>
+
+<div id="root"></div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/react/18.3.1/umd/react.production.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/react-dom/18.3.1/umd/react-dom.production.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/lucide-react@0.263.1/dist/umd/lucide-react.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/babel-standalone/7.23.9/babel.min.js"></script>
+
+<script type="text/plain" id="app-src">
+const {useState,useEffect,useMemo,useRef,useCallback}=React;
+const LR=window.LucideReact||window.lucideReact||window['lucide-react']||{};
+const FB={UserPlus:'+',LayoutDashboard:'▦',Users:'☰',Banknote:'₹',History:'↺',ScanLine:'▤',Trash2:'✕',Phone:'☎',Share2:'⇪',Copy:'⧉',Download:'↓',Upload:'↑',Plus:'+',Pencil:'✎',X:'✕',Check:'✓',Search:'⌕',Save:'✓',MessageCircle:'✉',Archive:'▣',AlertTriangle:'!',Scale:'⚖',ClipboardList:'☰',Mic:'◉'};
+function Ic({n,size=20,className=''}){const C=LR[n];return C?<C size={size} className={className} strokeWidth={2}/>:<span style={{fontSize:size*0.85,lineHeight:1,display:'inline-block',width:size,textAlign:'center'}}>{FB[n]||'•'}</span>;}
+
+const DENOMS=[500,200,100,50,20,10];
+const KEY='xb_hub_ledger_v1';
+const H48=48*3600*1000;
+const pad=n=>String(n).padStart(2,'0');
+const todayStr=()=>{const d=new Date();return d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate());};
+const inr=n=>'₹'+Math.abs(Math.round(n)).toLocaleString('en-IN');
+const uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,7);
+const num=v=>{const n=parseInt(String(v==null?'':v).replace(/\D/g,''),10);return isNaN(n)?0:n;};
+const niceDate=s=>{try{return new Date(s+'T00:00:00').toLocaleDateString('en-GB',{day:'2-digit',month:'short',year:'numeric'});}catch(e){return s;}};
+const isIOS=()=>/iPad|iPhone|iPod/.test(navigator.userAgent)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1);
+const waLink=(phone,text)=>{const d=(phone||'').replace(/\D/g,'');const p=d.length===10?'91'+d:d;return 'https://wa.me/'+p+'?text='+encodeURIComponent(text);};
+const keep=a=>(a||[]).filter(e=>Date.now()-e.ts<H48);
+
+function normDb(d){
+  d=d||{};
+  return {srs:d.srs||[],balances:d.balances||{},entries:keep(d.entries),reports:d.reports||[],enq:d.enq||[]};
+}
+function useWidth(){const [w,setW]=useState(window.innerWidth);useEffect(()=>{const f=()=>setW(window.innerWidth);window.addEventListener('resize',f);return()=>window.removeEventListener('resize',f);},[]);return w;}
+function save(name,href){try{const a=document.createElement('a');a.href=href;a.download=name;document.body.appendChild(a);a.click();a.remove();}catch(e){}}
+async function copyText(t){try{await navigator.clipboard.writeText(t);return true;}catch(e){return false;}}
+
+/* ---------- Receipt (HTML canvas -> PNG) ---------- */
+function drawReceipt(e){
+  const W=760,H=1020;const c=document.createElement('canvas');c.width=W;c.height=H;const x=c.getContext('2d');
+  const F='Inter, system-ui, -apple-system, "Segoe UI", Roboto, Arial, sans-serif';
+  const T=(s,px,py,o={})=>{x.font=(o.w||400)+' '+(o.s||22)+'px '+F;x.fillStyle=o.c||'#111827';x.textAlign=o.a||'left';x.fillText(String(s),px,py);};
+  const R=n=>'₹'+Math.abs(n).toLocaleString('en-IN');
+  x.fillStyle='#fff';x.fillRect(0,0,W,H);
+  x.fillStyle='#111827';x.fillRect(0,0,W,116);
+  x.fillStyle='#F5A100';x.fillRect(0,116,W,8);
+  T('CASH COUNTING SLIP',48,58,{s:30,w:700,c:'#fff'});
+  T('Xpressbees hub · COD reconciliation',48,92,{s:18,c:'#F5A100'});
+  [['SR Name',e.srName],['SR ID',e.srSid||'-'],['Date',niceDate(e.date)],['System COD',R(e.system)]].forEach((r,i)=>{
+    const y=178+i*40;T(r[0],48,y,{s:19,c:'#6B7280'});T(r[1],712,y,{s:22,w:600,a:'right'});
+  });
+  x.fillStyle='#F3F4F6';x.fillRect(48,330,664,42);
+  T('NOTE',64,358,{s:15,w:600,c:'#6B7280'});T('COUNT',420,358,{s:15,w:600,c:'#6B7280',a:'right'});T('AMOUNT',696,358,{s:15,w:600,c:'#6B7280',a:'right'});
+  const rows=DENOMS.map(d=>[ '₹'+d+' notes',(e.notes&&e.notes[d])||0,d*((e.notes&&e.notes[d])||0)]);
+  rows.push(['Coins (₹5/₹2/₹1)',null,e.coins||0]);
+  rows.forEach((r,i)=>{
+    const y0=372+i*46;const z=!r[2];
+    T(r[0],64,y0+31,{s:22,w:500,c:z?'#9CA3AF':'#111827'});
+    T(r[1]==null?'—':'× '+r[1],420,y0+31,{s:22,c:z?'#9CA3AF':'#111827',a:'right'});
+    T(R(r[2]),696,y0+31,{s:22,w:600,c:z?'#9CA3AF':'#111827',a:'right'});
+    x.fillStyle='#E5E7EB';x.fillRect(48,y0+45,664,1);
+  });
+  x.fillStyle='#111827';x.fillRect(48,696,664,2);
+  let y=742;
+  T('Total Physical Cash',48,y,{s:24,w:700});T(R(e.physical),712,y,{s:26,w:700,a:'right'});y+=40;
+  T('System COD',48,y,{s:21,c:'#374151'});T(R(e.system),712,y,{s:21,w:600,a:'right',c:'#374151'});y+=38;
+  if(e.pending){
+    T('Pending '+(e.pending>0?'shortage':'excess')+' included',48,y,{s:21,c:'#374151'});T((e.pending>0?'+ ':'− ')+R(e.pending),712,y,{s:21,w:600,a:'right',c:'#374151'});y+=38;
+    T('Expected total',48,y,{s:21,c:'#374151'});T(R(e.expected),712,y,{s:21,w:600,a:'right',c:'#374151'});y+=38;
+  }
+  const d=e.diff;const col=d<0?'#D32232':d>0?'#0B8A43':'#4B5563';const bg=d<0?'#FDE2E5':d>0?'#DCF4E5':'#E5E7EB';
+  x.fillStyle=bg;x.fillRect(48,y+8,664,88);
+  T(d<0?'SHORTAGE':d>0?'EXCESS':'TALLY MATCHED',72,y+62,{s:26,w:700,c:col});
+  T(d<0?'▼ '+R(d):d>0?'▲ '+R(d):'— ₹0',688,y+64,{s:34,w:700,c:col,a:'right'});
+  T('Generated '+new Date(e.ts||Date.now()).toLocaleString('en-GB'),48,H-36,{s:16,c:'#9CA3AF'});
+  return c.toDataURL('image/png');
+}
+
+/* ---------- small UI parts ---------- */
+function Ticker({v,big}){
+  const cls='tk '+(big?'big ':'');
+  if(v>0)return <span className={cls+'up'}>▲ +{inr(v)}</span>;
+  if(v<0)return <span className={cls+'down'}>▼ -{inr(v)}</span>;
+  return <span className={cls+'flat'}>— ₹0</span>;
+}
+function Modal({title,onClose,children}){
+  return <div className="ov" onClick={onClose}><div className="sheet" onClick={e=>e.stopPropagation()}>
+    <div className="flex items-center justify-between mb-4"><h3 className="h text-lg">{title}</h3><button className="ib" onClick={onClose} aria-label="Close"><Ic n="X"/></button></div>
+    {children}</div></div>;
+}
+function Field({label,children,hint}){return <label className="block"><span className="lbl block mb-1.5">{label}</span>{children}{hint?<span className="mut text-xs block mt-1">{hint}</span>:null}</label>;}
+function Empty({title,text,children}){return <div className="card text-center" style={{padding:'32px 20px'}}><div className="h text-lg mb-1">{title}</div><p className="mut mb-4">{text}</p><div className="flex gap-2 justify-center flex-wrap">{children}</div></div>;}
+function useConfirm(){const [id,setId]=useState(null);useEffect(()=>{if(!id)return;const t=setTimeout(()=>setId(null),3500);return()=>clearTimeout(t);},[id]);return [id,setId];}
+
+/* ---------- TAB 1 Dashboard ---------- */
+function balMsg(sr,bal){
+  if(bal<0)return `Hi ${sr.name}, your cash reconciliation at the hub shows a SHORTAGE of ${inr(bal)}. Please settle it with the hub in-charge.`;
+  if(bal>0)return `Hi ${sr.name}, the hub owes you an EXCESS amount of ${inr(bal)} from cash reconciliation. Please collect it from the hub in-charge.`;
+  return `Hi ${sr.name}, your cash reconciliation account with the hub is fully settled (₹0).`;
+}
+function Dashboard({db,setDb,say,setModal,goto}){
+  const [q,setQ]=useState('');
+  const [showAll,setShowAll]=useState(false);
+  const [pick,setPick]=useState('');
+  const day=pick||todayStr();
+  const de=(db.entries||[]).filter(e=>e.date===day);
+  const tSys=de.reduce((a,e)=>a+e.system,0),tCash=de.reduce((a,e)=>a+e.physical,0);
+  const tShort=de.reduce((a,e)=>a+(e.diff<0?-e.diff:0),0),tEx=de.reduce((a,e)=>a+(e.diff>0?e.diff:0),0);
+  const tNet=tEx-tShort;
+  const all=db.srs.map(s=>({...s,bal:db.balances[s.id]||0}));
+  const rows=all.filter(s=>(showAll||s.bal!==0)&&(s.name+' '+s.sid).toLowerCase().includes(q.toLowerCase())).sort((a,b)=>(Math.abs(b.bal)-Math.abs(a.bal))||a.name.localeCompare(b.name));
+  const sh=all.filter(s=>s.bal<0).length,ex=all.filter(s=>s.bal>0).length,ok=all.length-sh-ex;
+  const rep=db.reports||[];
+  const sample=()=>{
+    const mk=(sid,name,phone,bal)=>({id:uid(),sid,name,phone,bal});
+    const l=[mk('XB1001','Sample · Ravi K','9000000001',-150),mk('XB1002','Sample · Anil P','9000000002',50),mk('XB1003','Sample · Vishnu M','9000000003',0),mk('XB1004','Sample · Joseph T','9000000004',-30)];
+    setDb(d=>({...d,srs:[...d.srs,...l.map(({bal,...s})=>s)],balances:{...d.balances,...Object.fromEntries(l.map(s=>[s.id,s.bal]))}}));
+    say('Sample SRs added. Delete them from SR Master anytime.');
+  };
+  if(!db.srs.length)return <Empty title="No SRs yet" text="Add your delivery staff in SR Master, then their shortage and excess will show here like a ticker."><button className="btn btn-p" onClick={()=>goto('sr')}><Ic n="Users"/>Open SR Master</button><button className="btn" onClick={sample}>Try with sample data</button></Empty>;
+  return <div className="flex flex-col gap-4">
+    <div className="card flex flex-col gap-3">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div><div className="h text-base">{day===todayStr()?'Today':'Daily'} summary</div><div className="mut text-sm">{niceDate(day)} · {de.length} entr{de.length===1?'y':'ies'}</div></div>
+        <input className="inp" type="date" style={{maxWidth:170}} value={day} max={todayStr()} onChange={e=>setPick(e.target.value===todayStr()?'':e.target.value)} aria-label="Summary date"/>
+      </div>
+      <div className="grid gap-3 grid-cols-2 lg:grid-cols-5">
+        <div><div className="lbl">System COD</div><div className="num text-xl font-bold">{inr(tSys)}</div></div>
+        <div><div className="lbl">Cash collected</div><div className="num text-xl font-bold">{inr(tCash)}</div></div>
+        <div><div className="lbl" style={{color:'var(--down)'}}>Shortage</div><div className="num text-xl font-bold" style={{color:tShort?'var(--down)':'var(--muted)'}}>▼ {inr(tShort)}</div></div>
+        <div><div className="lbl" style={{color:'var(--up)'}}>Excess</div><div className="num text-xl font-bold" style={{color:tEx?'var(--up)':'var(--muted)'}}>▲ {inr(tEx)}</div></div>
+        <div className="col-span-2 lg:col-span-1"><div className="lbl">Net difference</div><div className="mt-1"><Ticker v={tNet}/></div></div>
+      </div>
+      <div className="mut text-xs">Shows only the selected day and starts fresh every morning. Slips are kept for 48 hours, so you can look back up to yesterday.</div>
+    </div>
+    {rep.length>0&&<div className="flex flex-col gap-2">
+      <div className="flex items-center justify-between gap-3"><div className="h text-base">Scan Tally <span className="mut text-sm">({rep.length})</span></div><button className="btn btn-sm" onClick={()=>goto('tally')}>{rep.length>5?'View all':'Open'}</button></div>
+      <div className="card wl">
+        {rep.slice(0,5).map(r=><div className="wl-r" key={r.id} role="button" tabIndex={0} onClick={()=>goto('tally')} onKeyDown={e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();goto('tally');}}}>
+          <div className="min-w-0 flex-1"><div className="wl-n num truncate">{r.awb}</div><div className="wl-s truncate">{[r.srName,r.pincode,niceDate(r.date)].filter(Boolean).join(' · ')}</div></div>
+          <span className={'pill '+(r.status==='Lost'?'lost':'sus')}>{r.status}</span>
+        </div>)}
+      </div>
+    </div>}
+    <div className="flex flex-wrap items-center gap-2">
+      <span className="chip" style={{color:'var(--down)'}}>▼ {sh} shortage</span>
+      <span className="chip" style={{color:'var(--up)'}}>▲ {ex} excess</span>
+      <button className="chip" onClick={()=>setShowAll(!showAll)} style={{cursor:'pointer'}}>{showAll?'Show only pending':'Show all '+all.length+' SRs'}</button>
+      <div className="relative ml-auto w-full sm:w-64"><input className="inp" placeholder="Search SR name or ID" value={q} onChange={e=>setQ(e.target.value)} aria-label="Search SR"/></div>
+    </div>
+    <div className="wl-hint">Tap a row to settle or adjust</div>
+    <div className="card wl">
+      {rows.map(s=><div className="wl-r" key={s.id} role="button" tabIndex={0} aria-label={'Quick settle or adjust '+s.name} onClick={()=>setModal({type:'settle',sr:s})} onKeyDown={e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();setModal({type:'settle',sr:s});}}}>
+        <div className="min-w-0 flex-1"><div className="wl-n truncate">{s.name}</div><div className="wl-s">{s.sid||s.phone||''}</div></div>
+        <Ticker v={s.bal}/>
+        <a className="ib" href={waLink(s.phone,balMsg(s,s.bal))} target="_blank" rel="noopener noreferrer" onClick={e=>e.stopPropagation()} aria-label={'WhatsApp '+s.name} title="Share on WhatsApp"><Ic n="MessageCircle" size={18}/></a>
+      </div>)}
+    </div>
+    {!rows.length&&<p className="mut text-center py-6">{q?<>No shortage or excess matches “{q}”.</>:'No shortage or excess. Everything is settled.'}</p>}
+  </div>;
+}
+function SettleModal({sr,db,setDb,say,onClose}){
+  const bal=db.balances[sr.id]||0;
+  const [kind,setKind]=useState(bal>0?'ex':'sh');
+  const [amt,setAmt]=useState('');
+  const set=v=>{setDb(d=>({...d,balances:{...d.balances,[sr.id]:v}}));say(v===0?sr.name+' settled to ₹0':'Balance updated for '+sr.name);onClose();};
+  return <Modal title={'Settle · '+sr.name} onClose={onClose}>
+    <div className="flex items-center justify-between mb-4"><span className="mut">Current balance</span><Ticker v={bal} big/></div>
+    <button className="btn btn-p w-full mb-5" onClick={()=>set(0)}><Ic n="Check"/>Settle to ₹0</button>
+    <div className="lbl mb-2">Or set a different balance</div>
+    <div className="seg mb-3"><button className={kind==='sh'?'on':''} onClick={()=>setKind('sh')}>▼ Shortage</button><button className={kind==='ex'?'on':''} onClick={()=>setKind('ex')}>▲ Excess</button></div>
+    <input className="inp mb-3" inputMode="numeric" pattern="[0-9]*" placeholder="Amount in ₹" value={amt} onChange={e=>setAmt(e.target.value.replace(/\D/g,''))} aria-label="Amount"/>
+    <button className="btn w-full" disabled={!amt} style={!amt?{opacity:.5}:null} onClick={()=>set((kind==='sh'?-1:1)*num(amt))}>Update balance</button>
+  </Modal>;
+}
+
+/* ---------- TAB 2 SR Master ---------- */
+function splitIdName(line){
+  const p=line.trim().split(/\s+/);
+  if(p.length>1&&/\d/.test(p[0])&&p[0].length<=12)return {sid:p[0],name:p.slice(1).join(' ')};
+  return {sid:'',name:line.trim()};
+}
+function parseBulk(text){
+  const out=[];
+  text.split(/\r?\n/).forEach(raw=>{
+    const line=raw.trim();if(!line)return;
+    let sid='',name='',phone='';
+    if(/[\t,]/.test(line)){
+      let p=line.split(/[\t,]+/).map(s=>s.trim()).filter(Boolean);
+      if(p.length>1&&/^\d{8,}$/.test(p[p.length-1].replace(/\D/g,''))&&/^[\d\s+-]+$/.test(p[p.length-1])){phone=p.pop().replace(/\D/g,'');}
+      if(p.length>1&&/\d/.test(p[0])){sid=p[0];name=p.slice(1).join(' ');}else{name=p.join(' ');}
+    }else{const r=splitIdName(line);sid=r.sid;name=r.name;}
+    if(!name)return;
+    if(/^sr\s*id$|^srid$|^id$/i.test(sid)||/^(sr\s*name|name)$/i.test(name))return;
+    out.push({sid,name,phone});
+  });
+  return out;
+}
+function SRMaster({db,setDb,say}){
+  const [bulk,setBulk]=useState('');
+  const [f,setF]=useState({idn:'',phone:''});
+  const [edit,setEdit]=useState(null);
+  const [cf,setCf]=useConfirm();
+  const doBulk=()=>{
+    const list=parseBulk(bulk);if(!list.length){say('No valid lines found. Use: SR ID, then name.');return;}
+    let a=0,u=0;
+    setDb(d=>{const srs=[...d.srs];list.forEach(r=>{const i=srs.findIndex(s=>s.sid.toLowerCase()===r.sid.toLowerCase()&&s.name.toLowerCase()===r.name.toLowerCase());if(i>=0){srs[i]={...srs[i],name:r.name,phone:r.phone||srs[i].phone};u++;}else{srs.push({id:uid(),sid:r.sid,name:r.name,phone:r.phone});a++;}});return {...d,srs};});
+    setBulk('');say(`${a} added${u?`, ${u} updated`:''}`);
+  };
+  const submit=()=>{
+    const {sid,name}=splitIdName(f.idn);
+    if(!name){say('Enter the SR name');return;}
+    if(db.srs.some(s=>s.sid.toLowerCase()===sid.toLowerCase()&&s.name.toLowerCase()===name.toLowerCase()&&s.id!==edit)){say('This SR ID and name already exist');return;}
+    const phone=f.phone.replace(/\D/g,'');
+    if(edit){setDb(d=>({...d,srs:d.srs.map(s=>s.id===edit?{...s,sid,name,phone}:s)}));say('SR updated');}
+    else{setDb(d=>({...d,srs:[...d.srs,{id:uid(),sid,name,phone}]}));say('SR added');}
+    setF({idn:'',phone:''});setEdit(null);
+    setTimeout(()=>{const el=document.getElementById('f-idn');if(el)el.focus();},0);
+  };
+  const del=s=>{if(cf!==s.id){setCf(s.id);return;}setDb(d=>{const b={...d.balances};delete b[s.id];return {...d,srs:d.srs.filter(x=>x.id!==s.id),balances:b};});setCf(null);say('SR removed');};
+  return <div className="flex flex-col gap-4">
+    <div className="grid gap-4 lg:grid-cols-2">
+      <div className="card flex flex-col gap-3">
+        <div><div className="h text-base">Bulk import</div><p className="mut text-sm">Paste one SR per line. A name alone is enough. If there is an SR ID, put it first. A phone number is optional and can follow after a tab or comma.</p></div>
+        <textarea className="inp" id="bulk" placeholder={'Ravi Kumar\nXB1002, Anil P\nXB1003, Joseph T, 9876543210'} value={bulk} onChange={e=>setBulk(e.target.value)} aria-label="Bulk SR list"/>
+        <button className="btn btn-p" onClick={doBulk}><Ic n="Upload"/>Bulk Add SRs</button>
+      </div>
+      <div className="card flex flex-col gap-3">
+        <div className="h text-base">{edit?'Edit SR':'Add SR'}</div>
+        <Field label="SR Name (SR ID optional)" hint="Name alone is enough. If you have an SR ID, type it before the name."><input className="inp" id="f-idn" value={f.idn} onChange={e=>setF({...f,idn:e.target.value})} placeholder="Ravi Kumar  or  XB1001 Ravi Kumar"/></Field>
+        <Field label="Contact number"><input className="inp" id="f-phone" inputMode="tel" value={f.phone} onChange={e=>setF({...f,phone:e.target.value})} placeholder="10-digit mobile"/></Field>
+        <div className="flex gap-2"><button className="btn btn-p flex-1" onClick={submit}><Ic n={edit?'Check':'Plus'}/>{edit?'Save changes':'Add SR'}</button>{edit&&<button className="btn" onClick={()=>{setEdit(null);setF({idn:'',phone:''});}}>Cancel</button>}</div>
+      </div>
+    </div>
+    <div className="flex items-center justify-between"><div className="h text-base">Staff directory</div><span className="mut text-sm">{db.srs.length} SR{db.srs.length===1?'':'s'}</span></div>
+    {!db.srs.length?<Empty title="Directory is empty" text="Paste your SR list above or add one by one."/>:
+    <div className="grid gap-3" style={{gridTemplateColumns:'repeat(auto-fill,minmax(min(100%,340px),1fr))'}}>
+      {db.srs.map(s=><div className="card flex flex-col gap-3" key={s.id}>
+        <div className="min-w-0"><div className="h truncate">{s.name}</div><div className="mut text-sm">{s.sid||'No SR ID'}</div></div>
+        <div className="flex items-center gap-2 min-w-0">
+          <span className="num text-sm flex-1 truncate" style={{userSelect:'text'}}>{s.phone||'No number'}</span>
+          {s.phone&&<a className="btn btn-sm btn-p" href={'tel:'+s.phone}><Ic n="Phone" size={16}/>Call</a>}
+          <button className="ib" aria-label="Edit" onClick={()=>{setEdit(s.id);setF({idn:(s.sid?s.sid+' ':'')+s.name,phone:s.phone||''});window.scrollTo({top:0,behavior:'smooth'});}}><Ic n="Pencil" size={18}/></button>
+          <button className={'btn btn-sm '+(cf===s.id?'btn-dc':'btn-d')} onClick={()=>del(s)} aria-label="Delete">{cf===s.id?'Confirm':<Ic n="Trash2" size={18}/>}</button>
+        </div>
+      </div>)}
+    </div>}
+  </div>;
+}
+
+/* ---------- TAB 3 Cash Counter ---------- */
+function Counter({db,setDb,say,setModal,mode,goto}){
+  const [date,setDate]=useState(todayStr());
+  const [srId,setSrId]=useState('');
+  const [sys,setSys]=useState('');
+  const [cnt,setCnt]=useState({});
+  const [coins,setCoins]=useState('');
+  const [pm,setPm]=useState('carry');
+  const sr=db.srs.find(s=>s.id===srId);
+  const bal=sr?(db.balances[srId]||0):0;
+  const physical=DENOMS.reduce((a,d)=>a+d*num(cnt[d]),0)+num(coins);
+  const system=num(sys);
+  const pending=pm==='collect'?-bal:0;
+  const expected=system+pending;
+  const diff=physical-expected;
+  const newBal=pm==='collect'?diff:bal+diff;
+  const build=()=>({id:uid(),ts:Date.now(),date,srId,srName:sr.name,srSid:sr.sid,system,pending,expected,notes:Object.fromEntries(DENOMS.map(d=>[d,num(cnt[d])])),coins:num(coins),physical,diff,balanceAfter:newBal});
+  const ready=sr&&(system>0||physical>0);
+  const doSave=()=>{
+    if(!sr){say('Select an SR first');return;}
+    if(!ready){say('Enter the System COD and count the cash');return;}
+    const e=build();
+    setDb(d=>({...d,entries:[e,...d.entries],balances:{...d.balances,[srId]:newBal}}));
+    setSrId('');setSys('');setCnt({});setCoins('');setPm('carry');
+    say('Saved. '+e.srName+' is now '+(newBal<0?'▼ -'+inr(newBal):newBal>0?'▲ +'+inr(newBal):'— ₹0'));
+  };
+  const doImg=()=>{if(!sr){say('Select an SR first');return;}setModal({type:'img',src:drawReceipt(build()),name:`${sr.name}-${date}.png`.replace(/[^A-Za-z0-9._-]+/g,'-')});};
+  if(!db.srs.length)return <Empty title="Add SRs first" text="The cash counter picks SRs from SR Master."><button className="btn btn-p" onClick={()=>goto('sr')}>Open SR Master</button></Empty>;
+  const left=<div className="flex flex-col gap-4">
+    <div className="card grid gap-3 sm:grid-cols-2">
+      <Field label="Date"><input className="inp" id="c-date" type="date" value={date} onChange={e=>setDate(e.target.value)}/></Field>
+      <Field label="SR Name"><select className="inp" id="c-sr" value={srId} onChange={e=>{setSrId(e.target.value);setPm('carry');}}><option value="">Select SR…</option>{db.srs.map(s=><option key={s.id} value={s.id}>{s.name}{s.sid?' ('+s.sid+')':''}</option>)}</select></Field>
+      <div className="sm:col-span-2"><Field label="System COD amount (₹)"><input className="inp num" id="c-sys" inputMode="numeric" pattern="[0-9]*" placeholder="As shown in Xpressbees system" value={sys} onChange={e=>setSys(e.target.value.replace(/\D/g,''))}/></Field></div>
+      {sr&&bal!==0&&<div className="sm:col-span-2 rounded-xl p-3" style={{background:bal<0?'var(--down-bg)':'var(--up-bg)',color:bal<0?'var(--down)':'var(--up)'}}>
+        <div className="font-semibold">{bal<0?'▼ Pending shortage ':'▲ Pending excess '}{inr(bal)} for {sr.name}</div>
+        <div className="seg mt-2" style={{background:'rgba(0,0,0,.08)'}}>
+          <button className={pm==='carry'?'on':''} onClick={()=>setPm('carry')} style={{color:pm==='carry'?'var(--fg)':'inherit'}}>Carry forward</button>
+          <button className={pm==='collect'?'on':''} onClick={()=>setPm('collect')} style={{color:pm==='collect'?'var(--fg)':'inherit'}}>{bal<0?'Collect it today':'Return it today'}</button>
+        </div>
+        <div className="text-xs mt-2" style={{color:'var(--fg)',opacity:.75}}>{pm==='carry'?'Today’s difference is added to the running balance.':'The pending amount is included in today’s expected cash, so the balance restarts from today’s result.'}</div>
+      </div>}
+    </div>
+    <div className="card">
+      <div className="flex items-center justify-between mb-1"><div className="h text-base">Denominations</div><span className="mut text-sm">count of notes</span></div>
+      {DENOMS.map(d=><div className="denom" key={d}>
+        <div className="dv">₹{d}</div>
+        <input className="inp num" inputMode="numeric" pattern="[0-9]*" placeholder="0" aria-label={'Count of ₹'+d+' notes'} value={cnt[d]||''} onChange={e=>setCnt({...cnt,[d]:e.target.value.replace(/\D/g,'')})}/>
+        <div className="sub">{inr(d*num(cnt[d]))}</div>
+      </div>)}
+      <div className="denom">
+        <div><div className="dv" style={{fontSize:'.95rem'}}>Coins</div><div className="mut" style={{fontSize:'.68rem'}}>₹5/₹2/₹1 total</div></div>
+        <input className="inp num" inputMode="numeric" pattern="[0-9]*" placeholder="0" aria-label="Coins total in rupees" value={coins} onChange={e=>setCoins(e.target.value.replace(/\D/g,''))}/>
+        <div className="sub">{inr(num(coins))}</div>
+      </div>
+    </div>
+  </div>;
+  const right=<div className={'card flex flex-col '+(mode==='desktop'?'sticky-sum':'')}>
+    <div className="h text-base mb-1">Summary</div>
+    <div className="row"><span className="mut">Total Physical Cash</span><span className="num text-xl font-bold">{inr(physical)}</span></div>
+    <div className="row"><span className="mut">System COD Amount</span><span className="num font-semibold">{inr(system)}</span></div>
+    {pending!==0&&<div className="row"><span className="mut">Pending {pending>0?'shortage':'excess'} included</span><span className="num font-semibold">{pending>0?'+':'−'} {inr(pending)}</span></div>}
+    <div className="row" style={{borderTop:'1px solid var(--line)',marginTop:6,paddingTop:12}}><span style={{color:'var(--down)',fontWeight:600}}>Shortage</span><span className="num font-bold" style={{color:diff<0?'var(--down)':'var(--muted)'}}>▼ {inr(diff<0?diff:0)}</span></div>
+    <div className="row"><span style={{color:'var(--up)',fontWeight:600}}>Excess</span><span className="num font-bold" style={{color:diff>0?'var(--up)':'var(--muted)'}}>▲ {inr(diff>0?diff:0)}</span></div>
+    {sr&&<div className="row"><span className="mut">{sr.name}’s balance after saving</span><Ticker v={newBal}/></div>}
+    <div className="flex flex-col gap-2 mt-3">
+      <button className="btn btn-p" onClick={doSave}><Ic n="Save"/>Save Entry</button>
+      <button className="btn" onClick={doImg}><Ic n="Download"/>Download Receipt (PNG)</button>
+    </div>
+  </div>;
+  return mode==='desktop'?<div className="grid gap-5" style={{gridTemplateColumns:'minmax(0,1fr) 380px',alignItems:'start'}}>{left}{right}</div>:<div className="flex flex-col gap-4">{left}{right}</div>;
+}
+
+/* ---------- TAB 4 History ---------- */
+function History({db,setDb,say,setModal,goto}){
+  const [cf,setCf]=useConfirm();
+  const delEntry=e=>{
+    if(cf!==e.id){setCf(e.id);return;}
+    /* Undo this slip's effect on the SR balance, but only if nothing changed the balance after it */
+    const cur=db.balances[e.srId]||0;
+    const canRevert=e.srId&&e.balanceAfter!==undefined&&cur===e.balanceAfter&&db.srs.some(s=>s.id===e.srId);
+    const prev=e.pending!==0?-e.pending:e.balanceAfter-e.diff;
+    setDb(d=>({...d,entries:d.entries.filter(x=>x.id!==e.id),balances:canRevert?{...d.balances,[e.srId]:prev}:d.balances}));
+    setCf(null);
+    say(canRevert?'Entry removed. '+e.srName+'’s balance restored.':'Entry removed. Balance left unchanged, adjust it from the Dashboard if needed.');
+  };
+  const list=keep(db.entries).sort((a,b)=>b.ts-a.ts);
+  const groups={};list.forEach(e=>{(groups[e.date]=groups[e.date]||[]).push(e);});
+  const dates=Object.keys(groups).sort().reverse();
+  return <div className="flex flex-col gap-4">
+    <div className="card mut text-sm">Counting slips stay here for 48 hours, then clear automatically. Made a wrong entry? Tap the bin icon twice to remove it right away; the SR’s balance goes back to what it was before that entry.</div>
+    {!list.length&&<Empty title="No saved slips" text="Entries saved from Cash Counter will appear here."><button className="btn btn-p" onClick={()=>goto('cash')}>Open Cash Counter</button></Empty>}
+    {dates.map(dt=><div key={dt} className="flex flex-col gap-3">
+      <div className="lbl">{niceDate(dt)}</div>
+      <div className="grid gap-3" style={{gridTemplateColumns:'repeat(auto-fill,minmax(min(100%,360px),1fr))'}}>
+        {groups[dt].map(e=>{const left=Math.max(1,Math.ceil((e.ts+H48-Date.now())/3600000));return <div className="card flex flex-col gap-2" key={e.id}>
+          <div className="flex items-start justify-between gap-2"><div className="min-w-0"><div className="h truncate">{e.srName}</div><div className="mut text-xs">{e.srSid?e.srSid+' · ':''}saved {new Date(e.ts).toLocaleTimeString('en-IN',{hour:'2-digit',minute:'2-digit'})} · clears in {left}h</div></div>
+            <span className={'pill '+(e.diff<0?'dn':e.diff>0?'upp':'fl')}>{e.diff<0?'▼ -'+inr(e.diff):e.diff>0?'▲ +'+inr(e.diff):'— Matched'}</span></div>
+          <div className="rounded-xl p-3 text-sm" style={{background:'var(--surface2)'}}>
+            {DENOMS.filter(d=>e.notes[d]).map(d=><div className="flex justify-between py-0.5" key={d}><span>₹{d} × {e.notes[d]}</span><span className="num">{inr(d*e.notes[d])}</span></div>)}
+            {e.coins>0&&<div className="flex justify-between py-0.5"><span>Coins</span><span className="num">{inr(e.coins)}</span></div>}
+            {!DENOMS.some(d=>e.notes[d])&&!e.coins&&<div className="mut">No cash counted</div>}
+          </div>
+          <div className="row" style={{padding:'2px 0'}}><span className="mut">Physical cash</span><span className="num font-semibold">{inr(e.physical)}</span></div>
+          <div className="row" style={{padding:'2px 0'}}><span className="mut">System COD</span><span className="num font-semibold">{inr(e.system)}</span></div>
+          {e.pending!==0&&<div className="row" style={{padding:'2px 0'}}><span className="mut">Pending {e.pending>0?'shortage':'excess'} included</span><span className="num font-semibold">{e.pending>0?'+':'−'} {inr(e.pending)}</span></div>}
+          <div className="flex items-center gap-2 mt-1">
+            <button className="btn btn-sm flex-1" onClick={()=>setModal({type:'img',src:drawReceipt(e),name:`${e.srName}-${e.date}.png`.replace(/[^A-Za-z0-9._-]+/g,'-')})}><Ic n="Download" size={18}/>Download PNG</button>
+            <button className={'btn btn-sm '+(cf===e.id?'btn-dc':'btn-d')} onClick={()=>delEntry(e)} aria-label={'Delete entry for '+e.srName} title="Delete this entry">{cf===e.id?'Confirm':<Ic n="Trash2" size={18}/>}</button>
+          </div>
+        </div>;})}
+      </div>
+    </div>)}
+  </div>;
+}
+
+/* ---------- TAB 5 Scan Tally ---------- */
+/* ---------- Voice typing (Malayalam) ---------- */
+function useVoice(append,say){
+  const [on,setOn]=useState(false);
+  const [live,setLive]=useState('');
+  const dref=useRef(null),rref=useRef(null),tref=useRef(null),aref=useRef(append);
+  aref.current=append;
+  useEffect(()=>{
+    let dead=false;const offs=[];
+    try{
+      if(window.claude&&window.claude.use){
+        window.claude.use('dictation').then(d=>{
+          if(dead||!d)return;
+          dref.current=d;
+          offs.push(d.onPartial(e=>setLive(e.text||'')));
+          offs.push(d.onFinal(e=>{aref.current(e.text);setLive('');}));
+          offs.push(d.onState(e=>{setOn(e.state!=='idle');if(e.state==='idle')setLive('');}));
+        }).catch(()=>{});
+      }
+    }catch(e){}
+    return()=>{dead=true;offs.forEach(f=>{try{f();}catch(e){}});};
+  },[]);
+  const hint='Voice typing is not available in this view. Tap the mic key on your phone keyboard and speak in Malayalam.';
+  const toggle=()=>{
+    const d=dref.current;
+    if(d){
+      if(d.active()){d.stop().catch(()=>{});return;}
+      d.start({language:'ml'}).catch(err=>{
+        const c=err&&err.code;
+        if(c==='unavailable')say('Malayalam voice typing is not available here. Use the mic key on your keyboard.');
+        else if(c==='not_granted')say('Microphone permission was declined. Use the mic key on your keyboard.');
+        else if(c!=='stopped'&&c!=='dismissed')say('Voice typing could not start. Try again.');
+      });
+      return;
+    }
+    const SR=window.SpeechRecognition||window.webkitSpeechRecognition;
+    if(SR){
+      if(rref.current){rref.current.stop();return;}
+      const r=new SR();
+      r.lang='ml-IN';r.interimResults=true;r.continuous=true;
+      r.onresult=ev=>{
+        clearTimeout(tref.current);
+        let fin='',part='';
+        for(let i=ev.resultIndex;i<ev.results.length;i++){const t=ev.results[i][0].transcript;if(ev.results[i].isFinal)fin+=t;else part+=t;}
+        if(fin)aref.current(' '+fin.trim());
+        setLive(part);
+      };
+      r.onerror=ev=>{clearTimeout(tref.current);say(ev.error==='not-allowed'||ev.error==='service-not-allowed'?'Microphone is blocked here. Use the mic key on your keyboard.':ev.error==='no-speech'?'Did not hear anything. Try again.':'Voice typing stopped.');};
+      r.onend=()=>{clearTimeout(tref.current);rref.current=null;setOn(false);setLive('');};
+      try{r.start();rref.current=r;setOn(true);tref.current=setTimeout(()=>{try{r.abort();}catch(e){}rref.current=null;setOn(false);setLive('');say('No voice was picked up. This view may not allow the microphone. Open the link in Chrome, or use the mic key on your keyboard.');},8000);}catch(e){say(hint);}
+      return;
+    }
+    say(hint);
+  };
+  return {on,live,toggle};
+}
+
+function normLink(v){const t=(v||'').trim();if(!t)return '';return /^https?:\/\//i.test(t)?t:'https://'+t;}
+function tallyText(reports){
+  const g={};reports.forEach(r=>{(g[r.srName]=g[r.srName]||[]).push(r);});
+  let t='*Scan Tally Report*\n'+niceDate(todayStr())+' · '+reports.length+' shipment'+(reports.length===1?'':'s')+'\n';
+  Object.keys(g).forEach(n=>{t+='\n*'+n+'* ('+g[n].length+')\n';g[n].forEach((r,i)=>{t+=(i+1)+'. '+r.awb+(r.pincode?' · '+r.pincode:'')+' · '+r.status.toUpperCase()+(r.remarks?' · '+r.remarks:'')+(r.link?'\n   CCTV: '+r.link:'')+'\n';});});
+  return t;
+}
+function Tally({db,setDb,say,mode,goto}){
+  const [f,setF]=useState({awb:'',srId:'',pin:'',status:'Suspect',rem:'',link:''});
+  const [cf,setCf]=useConfirm();
+  const voice=useVoice(t=>setF(p=>({...p,rem:p.rem?p.rem+(/^\s/.test(t)?t:' '+t):t.trim()})),say);
+  const add=()=>{
+    const awb=f.awb.trim();const sr=db.srs.find(s=>s.id===f.srId);
+    if(!awb){say('Enter the AWB number');return;}
+    if(!sr){say('Select an SR');return;}
+    setDb(d=>({...d,reports:[{id:uid(),ts:Date.now(),awb,srId:sr.id,srName:sr.name,pincode:f.pin.trim(),status:f.status,remarks:f.rem.trim(),link:normLink(f.link),date:todayStr()},...d.reports]}));
+    setF({...f,awb:'',pin:'',rem:'',link:''});say('Report added');
+  };
+  const del=r=>{if(cf!==r.id){setCf(r.id);return;}setDb(d=>({...d,reports:d.reports.filter(x=>x.id!==r.id)}));setCf(null);say('Report cleared');};
+  const reports=db.reports;
+  const text=tallyText(reports);
+  const nSus=reports.filter(r=>r.status==='Suspect').length,nLost=reports.length-nSus;
+  const Lk=({u})=>/^https?:\/\//i.test(u||'')?<a href={u} target="_blank" rel="noopener noreferrer" className="font-semibold" style={{color:'var(--accent-text)',textDecoration:'underline'}}>View CCTV / evidence</a>:<span className="mut">—</span>;
+  const Badge=({s})=><span className={'pill '+(s==='Lost'?'lost':'sus')}>{s}</span>;
+  const DelBtn=({r})=><button className={'btn btn-sm '+(cf===r.id?'btn-dc':'btn-d')} onClick={()=>del(r)} aria-label={'Delete '+r.awb}><Ic n="Trash2" size={18}/>{cf===r.id?'Confirm':'Delete'}</button>;
+  if(!db.srs.length)return <Empty title="Add SRs first" text="Reports are logged against an SR from SR Master."><button className="btn btn-p" onClick={()=>goto('sr')}>Open SR Master</button></Empty>;
+  return <div className="flex flex-col gap-4">
+    <div className="card flex flex-col gap-3">
+      <div className="h text-base">New report</div>
+      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+        <Field label="AWB number"><input className="inp num" id="t-awb" value={f.awb} onChange={e=>setF({...f,awb:e.target.value})} placeholder="Type or paste AWB" autoCapitalize="characters"/></Field>
+        <Field label="SR Name"><select className="inp" id="t-sr" value={f.srId} onChange={e=>setF({...f,srId:e.target.value})}><option value="">Select SR…</option>{db.srs.map(s=><option key={s.id} value={s.id}>{s.name}{s.sid?' ('+s.sid+')':''}</option>)}</select></Field>
+        <Field label="Pincode"><input className="inp num" id="t-pin" inputMode="numeric" pattern="[0-9]*" maxLength={6} value={f.pin} onChange={e=>setF({...f,pin:e.target.value.replace(/\D/g,'')})} placeholder="6-digit pincode"/></Field>
+      </div>
+      <div><span className="lbl block mb-1.5">Status</span>
+        <div className="seg">
+          <button className={f.status==='Suspect'?'on':''} onClick={()=>setF({...f,status:'Suspect'})} style={f.status==='Suspect'?{color:'var(--warn)'}:null}>Suspect<span className="block text-xs font-normal">ഊഹം · suspected with SR</span></button>
+          <button className={f.status==='Lost'?'on':''} onClick={()=>setF({...f,status:'Lost'})} style={f.status==='Lost'?{color:'var(--down)'}:null}>Lost<span className="block text-xs font-normal">confirmed lost by SR</span></button>
+        </div>
+      </div>
+      <Field label="Remarks" hint={voice.on?(voice.live?voice.live+' …':'Listening… speak in Malayalam'):'Tap the mic and speak in Malayalam, or type'}><div className="flex gap-2"><input className="inp" id="t-rem" value={f.rem} onChange={e=>setF({...f,rem:e.target.value})} placeholder="What happened?"/><button type="button" className="ib" style={voice.on?{background:'var(--down)',borderColor:'var(--down)',color:'#fff',width:52,height:52}:{width:52,height:52}} onClick={voice.toggle} aria-label={voice.on?'Stop voice typing':'Start voice typing'} aria-pressed={voice.on}><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><rect x="9" y="2" width="6" height="12" rx="3"/><path d="M5 11a7 7 0 0 0 14 0"/><line x1="12" y1="18" x2="12" y2="22"/><line x1="8" y1="22" x2="16" y2="22"/></svg></button></div></Field>
+      <Field label="CCTV / evidence link" hint="Paste the Google Drive link of the CCTV footage, video or photo"><input className="inp" id="t-link" inputMode="url" autoCapitalize="none" autoCorrect="off" value={f.link} onChange={e=>setF({...f,link:e.target.value})} placeholder="https://drive.google.com/..."/></Field>
+      <button className="btn btn-p" onClick={add}><Ic n="Plus"/>Add Report</button>
+    </div>
+    <div className="flex flex-wrap items-center gap-2">
+      <div className="h text-base mr-auto">Open reports <span className="mut font-normal text-sm">· {nSus} suspect · {nLost} lost</span></div>
+      {reports.length>0&&<><button className="btn btn-sm" onClick={async()=>{say((await copyText(text))?'Report copied':'Copy blocked here. Use WhatsApp instead.');}}><Ic n="Copy" size={18}/>Copy</button>
+      <a className="btn btn-sm" style={{color:'#17A34A'}} href={waLink('',text)} target="_blank" rel="noopener noreferrer"><Ic n="MessageCircle" size={18}/>Share via WhatsApp</a></>}
+    </div>
+    {!reports.length?<Empty title="Nothing open" text="Shipments you log as suspect or lost will be listed here until you clear them."/>:
+    mode==='desktop'?<div className="card scroll-x" style={{padding:0}}><table className="tb"><thead><tr><th>AWB</th><th>SR</th><th>Pincode</th><th>Status</th><th>Date</th><th>Remarks</th><th>CCTV link</th><th></th></tr></thead><tbody>
+      {reports.map(r=><tr key={r.id}><td className="num font-semibold">{r.awb}</td><td>{r.srName}</td><td className="num">{r.pincode||'—'}</td><td><Badge s={r.status}/></td><td className="whitespace-nowrap">{niceDate(r.date)}</td><td style={{maxWidth:280}}>{r.remarks||'—'}</td><td><Lk u={r.link}/></td><td className="text-right"><DelBtn r={r}/></td></tr>)}
+    </tbody></table></div>:
+    <div className="flex flex-col gap-3">{reports.map(r=><div className="card flex flex-col gap-2" key={r.id}>
+      <div className="flex items-start justify-between gap-2"><div className="num font-bold break-all">{r.awb}</div><Badge s={r.status}/></div>
+      <div className="text-sm"><span className="font-semibold">{r.srName}</span><span className="mut"> · {r.pincode||'no pincode'} · {niceDate(r.date)}</span></div>
+      {r.remarks&&<div className="mut text-sm">{r.remarks}</div>}
+      {r.link&&<div className="text-sm"><Lk u={r.link}/></div>}
+      <div className="flex justify-end"><DelBtn r={r}/></div>
+    </div>)}</div>}
+  </div>;
+}
+
+/* ---------- Backup / Restore ---------- */
+function BackupModal({db,setDb,say,onClose}){
+  const json=useMemo(()=>JSON.stringify({app:'hub-ledger',version:1,exportedAt:new Date().toISOString(),...db},null,2),[db]);
+  const [txt,setTxt]=useState('');
+  const [armed,setArmed]=useState(false);
+  const [wipe,setWipe]=useState(false);
+  const fileRef=useRef(null);
+  const onFile=e=>{const fl=e.target.files&&e.target.files[0];if(!fl)return;const r=new FileReader();r.onload=()=>setTxt(String(r.result||''));r.readAsText(fl);};
+  const restore=()=>{
+    let d;try{d=JSON.parse(txt);}catch(e){say('That is not valid backup JSON');return;}
+    if(!d||!Array.isArray(d.srs)){say('Backup is missing the SR list');return;}
+    if(!armed){setArmed(true);return;}
+    setDb({srs:d.srs,balances:d.balances||{},entries:keep(d.entries),reports:d.reports||[],enq:d.enq||[]});
+    say('Backup restored');onClose();
+  };
+  return <Modal title="Backup & restore" onClose={onClose}>
+    <div className="lbl mb-2">Backup</div>
+    <p className="mut text-sm mb-2">Copy this text or download the file, then restore it on your other device.</p>
+    <textarea className="inp" readOnly value={json} style={{minHeight:120,fontFamily:'ui-monospace,Menlo,monospace',fontSize:12}} aria-label="Backup JSON" onFocus={e=>e.target.select()}/>
+    <div className="flex gap-2 mt-2 mb-5">
+      <button className="btn btn-p flex-1" onClick={async()=>say((await copyText(json))?'Backup copied':'Copy blocked here. Select the text and copy it.')}><Ic n="Copy" size={18}/>Copy backup</button>
+      <button className="btn flex-1" onClick={()=>{save('hub-ledger-backup-'+todayStr()+'.json','data:application/json;charset=utf-8,'+encodeURIComponent(json));}}><Ic n="Download" size={18}/>Download</button>
+    </div>
+    <div className="lbl mb-2">Restore</div>
+    <textarea className="inp" value={txt} onChange={e=>{setTxt(e.target.value);setArmed(false);}} placeholder="Paste backup text here" style={{minHeight:90,fontSize:12}} aria-label="Paste backup JSON"/>
+    <input ref={fileRef} type="file" accept=".json,application/json" onChange={onFile} className="mt-2 text-sm" aria-label="Choose backup file"/>
+    <button className={'btn w-full mt-3 '+(armed?'btn-dc':'btn-p')} disabled={!txt.trim()} style={!txt.trim()?{opacity:.5}:null} onClick={restore}><Ic n="Upload" size={18}/>{armed?'Tap again to replace all current data':'Restore from backup'}</button>
+    <div className="mt-5 pt-4" style={{borderTop:'1px solid var(--line)'}}>
+      <button className={'btn btn-sm w-full '+(wipe?'btn-dc':'btn-d')} onClick={()=>{if(!wipe){setWipe(true);setTimeout(()=>setWipe(false),3500);return;}setDb({srs:[],balances:{},entries:[],reports:[],enq:[]});say('All data erased');onClose();}}><Ic n="Trash2" size={18}/>{wipe?'Tap again to erase everything':'Erase all data on this device'}</button>
+    </div>
+  </Modal>;
+}
+function ImgModal({src,name,onClose}){
+  return <Modal title="Receipt" onClose={onClose}>
+    <img src={src} alt="Cash counting receipt" style={{width:'100%',borderRadius:12,border:'1px solid var(--line)',background:'#fff'}}/>
+    <button className="btn btn-p w-full mt-3" onClick={()=>save(name,src)}><Ic n="Download" size={18}/>Download PNG</button>
+    <p className="mut text-xs mt-2 text-center">If the download does nothing, press and hold the image (or right-click it) and choose Save image.</p>
+  </Modal>;
+}
+
+/* ---------- Shell ---------- */
+/* ---------- SR Enquiry ---------- */
+function Enquiries({db,setDb,say}){
+  const blank=()=>({name:'',phone:'',place:'',met:todayStr(),told:'',rem:'',fu:''});
+  const [f,setF]=useState(blank);
+  const [edit,setEdit]=useState(null);
+  const [q,setQ]=useState('');
+  const [cf,setCf]=useConfirm();
+  const set=k=>e=>setF({...f,[k]:e.target.value});
+  const today=todayStr();
+  const list=db.enq||[];
+  const isDue=e=>e.fu&&!e.done&&e.fu<=today;
+  const due=list.filter(isDue).sort((a,b)=>a.fu.localeCompare(b.fu));
+  const rank=e=>e.done?2:isDue(e)?0:1;
+  const shown=list.filter(e=>(e.name+' '+e.phone+' '+(e.place||'')).toLowerCase().includes(q.toLowerCase())).sort((a,b)=>rank(a)-rank(b)||(a.fu||'9').localeCompare(b.fu||'9')||b.ts-a.ts);
+  const submit=()=>{
+    const name=f.name.trim();
+    if(!name){say('Enter the name');return;}
+    const rec={name,phone:f.phone.replace(/\D/g,''),place:f.place.trim(),met:f.met||today,told:f.told.trim(),rem:f.rem.trim(),fu:f.fu};
+    if(edit){setDb(d=>({...d,enq:(d.enq||[]).map(e=>e.id===edit?{...e,...rec}:e)}));say('Enquiry updated');}
+    else{setDb(d=>({...d,enq:[{id:uid(),ts:Date.now(),done:false,...rec},...(d.enq||[])]}));say('Enquiry saved');}
+    setF(blank());setEdit(null);
+  };
+  const toggle=e=>setDb(d=>({...d,enq:(d.enq||[]).map(x=>x.id===e.id?{...x,done:!x.done}:x)}));
+  const del=e=>{if(cf!==e.id){setCf(e.id);return;}setDb(d=>({...d,enq:(d.enq||[]).filter(x=>x.id!==e.id)}));setCf(null);say('Enquiry removed');};
+  const pill=e=>e.done?<span className="pill upp">Done</span>:!e.fu?<span className="pill fl">No follow-up date</span>:e.fu<today?<span className="pill dn">Overdue · {niceDate(e.fu)}</span>:e.fu===today?<span className="pill sus">Come today</span>:<span className="pill fl">Come {niceDate(e.fu)}</span>;
+  const wa=e=>waLink(e.phone,'Hello '+e.name+', this is about your SR job enquiry at our hub.'+(e.fu?' Please come to the office on '+niceDate(e.fu)+'.':''));
+  return <div className="flex flex-col gap-4">
+    {due.length>0&&<div className="card enq-alert"><span className="pill sus">{due.length}</span><span className="flex-1"><b>Follow-up due</b><span className="mut text-sm block">{due.map(e=>e.name).join(', ')}</span></span></div>}
+    <div className="card flex flex-col gap-4">
+      <div className="h text-base">{edit?'Edit enquiry':'New SR job enquiry'}</div>
+      <div className="grid gap-4 sm:grid-cols-2">
+        <Field label="Name"><input className="inp" value={f.name} onChange={set('name')} placeholder="Full name"/></Field>
+        <Field label="Mobile number"><input className="inp num" inputMode="tel" value={f.phone} onChange={set('phone')} placeholder="10-digit mobile"/></Field>
+        <Field label="Place"><input className="inp" value={f.place} onChange={set('place')} placeholder="Town / area"/></Field>
+        <Field label="Date met"><input className="inp" type="date" value={f.met} onChange={set('met')}/></Field>
+      </div>
+      <Field label="What was told to them"><textarea className="inp" value={f.told} onChange={set('told')} placeholder="Salary, work, documents needed..."/></Field>
+      <Field label="Remarks"><textarea className="inp" value={f.rem} onChange={set('rem')} placeholder="Your notes about the person"/></Field>
+      <Field label="Ask them to come back on" hint="You will see a reminder here and on the Dashboard from this date."><input className="inp" type="date" value={f.fu} onChange={set('fu')}/></Field>
+      <div className="flex gap-2"><button className="btn btn-p flex-1" onClick={submit}><Ic n={edit?'Check':'Plus'}/>{edit?'Save changes':'Save enquiry'}</button>{edit&&<button className="btn" onClick={()=>{setEdit(null);setF(blank());}}>Cancel</button>}</div>
+    </div>
+    <div className="flex items-center justify-between gap-3"><div className="h text-base">Enquiries <span className="mut text-sm">({list.length})</span></div>{list.length>0&&<input className="inp" style={{maxWidth:240}} placeholder="Search name, mobile, place" value={q} onChange={e=>setQ(e.target.value)} aria-label="Search enquiries"/>}</div>
+    {!list.length?<Empty title="No enquiries yet" text="Save people who come asking for an SR job, with when to call them back."/>:
+    <div className="grid gap-3" style={{gridTemplateColumns:'repeat(auto-fill,minmax(min(100%,340px),1fr))'}}>
+      {shown.map(e=><div className="card flex flex-col gap-3" key={e.id} style={e.done?{opacity:.65}:null}>
+        <div className="flex items-start justify-between gap-3">
+          <div className="min-w-0"><div className="wl-n truncate">{e.name}</div><div className="wl-s">{[e.place,e.phone].filter(Boolean).join(' · ')||'No details'}</div></div>
+          {pill(e)}
+        </div>
+        <div className="text-sm"><span className="lbl">Met</span> <span className="num">{niceDate(e.met||today)}</span></div>
+        {e.told&&<div className="text-sm"><span className="lbl block">Told</span>{e.told}</div>}
+        {e.rem&&<div className="text-sm"><span className="lbl block">Remarks</span>{e.rem}</div>}
+        <div className="flex flex-wrap items-center gap-2">
+          {e.phone&&<a className="btn btn-sm btn-p" href={'tel:'+e.phone}><Ic n="Phone" size={16}/>Call</a>}
+          {e.phone&&<a className="ib" href={wa(e)} target="_blank" rel="noopener noreferrer" aria-label={'WhatsApp '+e.name}><Ic n="MessageCircle" size={18}/></a>}
+          <button className="btn btn-sm" onClick={()=>toggle(e)}><Ic n="Check" size={16}/>{e.done?'Reopen':'Done'}</button>
+          <button className="ib" aria-label="Edit" onClick={()=>{setEdit(e.id);setF({name:e.name,phone:e.phone||'',place:e.place||'',met:e.met||today,told:e.told||'',rem:e.rem||'',fu:e.fu||''});window.scrollTo({top:0,behavior:'smooth'});}}><Ic n="Pencil" size={18}/></button>
+          <button className={'btn btn-sm '+(cf===e.id?'btn-dc':'btn-d')} onClick={()=>del(e)} aria-label="Delete">{cf===e.id?'Confirm':<Ic n="Trash2" size={18}/>}</button>
+        </div>
+      </div>)}
+    </div>}
+  </div>;
+}
+const TABS=[['dash','Dashboard','LayoutDashboard'],['sr','SR Master','Users'],['cash','Cash Counter','Banknote'],['hist','History','History'],['tally','Scan Tally','ScanLine'],['enq','SR Enquiry','UserPlus']];
+function Main({init,user,sync,onLogout}){
+  const [db,setDb]=useState(()=>normDb(init));
+  const [st,setSt]=useState(sync.state);
+  useEffect(()=>{sync.onStatus=setSt;sync.onRemote=d=>setDb(normDb(d));setSt(sync.state);return()=>{sync.onStatus=()=>{};sync.onRemote=null;};},[]);
+  const [tab,setTab]=useState('dash');
+  const [modal,setModal]=useState(null);
+  const [toast,setToast]=useState(null);
+  const w=useWidth();
+  const ios=useMemo(isIOS,[]);
+  const mode=w>=1024?'desktop':ios?'ios':'android';
+  useEffect(()=>{sync.push(db);},[db]);
+  useEffect(()=>{const t=setInterval(()=>setDb(d=>{const k=keep(d.entries);return k.length===d.entries.length?d:{...d,entries:k};}),60000);return()=>clearInterval(t);},[]);
+  const tt=useRef(null);
+  const say=useCallback(m=>{setToast(m);clearTimeout(tt.current);tt.current=setTimeout(()=>setToast(null),2800);},[]);
+  const goto=useCallback(t=>{setTab(t);window.scrollTo({top:0});},[]);
+  const title=(TABS.find(t=>t[0]===tab)||TABS[0])[1];
+  const common={db,setDb,say,setModal,mode,goto};
+  const page=tab==='dash'?<Dashboard {...common}/>:tab==='sr'?<SRMaster {...common}/>:tab==='cash'?<Counter {...common}/>:tab==='hist'?<History {...common}/>:tab==='enq'?<Enquiries {...common}/>:<Tally {...common}/>;
+  const backupBtn0=<button className="btn btn-sm" onClick={()=>setModal({type:'backup'})} aria-label="Backup and restore"><Ic n="Archive" size={18}/><span className={mode==='desktop'?'':'hidden sm:inline'}>Backup</span></button>;
+  const stTxt={saved:'\u2713 Drive',saving:'Saving\u2026',offline:'Offline',reauth:'Reconnect'}[st]||'';
+  const chip=<button className="btn btn-sm" title={user.email} onClick={()=>{if(st==='reauth')sync.reconnect();else if(st==='offline')sync.flush();}} style={{color:st==='saved'?'#15803d':st==='reauth'||st==='offline'?'#b91c1c':undefined}}>{stTxt}</button>;
+  const outBtn=<button className="btn btn-sm" title={user.email} onClick={()=>{if(confirm('Sign out '+user.email+'?'))onLogout();}}>Logout</button>;
+  const backupBtn=<>{chip}{backupBtn0}{outBtn}</>;
+  return <div className={'root m-'+mode}>
+    <div className="flex">
+      {mode==='desktop'&&<aside className="side">
+        <div className="flex items-center gap-3 px-2 pb-4"><div className="logo">HL</div><div><div className="h leading-tight">Hub Ledger</div><div className="mut text-xs">Xpressbees hub in-charge</div></div></div>
+        {TABS.map(([k,l,i])=><button key={k} className={'side-i '+(tab===k?'on':'')} onClick={()=>goto(k)}><Ic n={i} size={20}/>{l}</button>)}
+        <div className="mut text-xs mt-auto px-2">Data is stored in your Google Drive automatically.</div>
+      </aside>}
+      <div className="flex-1 min-w-0">
+        <header className="hdr"><div className="wrap">
+          {mode!=='desktop'&&<div className="logo">HL</div>}
+          <div className="min-w-0 flex-1"><div className="t1 truncate">{title}</div>{mode!=='desktop'&&<div className="mut text-xs -mt-0.5">Hub Ledger · {niceDate(todayStr())}</div>}{mode==='desktop'&&<div className="mut text-xs -mt-0.5">{niceDate(todayStr())}</div>}</div>
+          {backupBtn}
+        </div></header>
+        <main className="wrap pg">{page}</main>
+      </div>
+    </div>
+    {mode!=='desktop'&&<nav className="nav backdrop-blur-md" aria-label="Main">
+      {TABS.map(([k,l,i])=><button key={k} className={'nav-i '+(tab===k?'on':'')} onClick={()=>goto(k)} aria-current={tab===k?'page':undefined}><span className="ic"><Ic n={i} size={mode==='ios'?24:22}/></span><span className="lb">{l}</span></button>)}
+    </nav>}
+    {modal&&modal.type==='settle'&&<SettleModal sr={modal.sr} db={db} setDb={setDb} say={say} onClose={()=>setModal(null)}/>}
+    {modal&&modal.type==='backup'&&<BackupModal db={db} setDb={setDb} say={say} onClose={()=>setModal(null)}/>}
+    {modal&&modal.type==='img'&&<ImgModal src={modal.src} name={modal.name} onClose={()=>setModal(null)}/>}
+    {toast&&<div className="toast" role="status">{toast}</div>}
+  </div>;
+}
+
+/* ===== Google login + Drive sync ===== */
+const CLIENT_ID='311130719637-b5uvnkfrbu89pmbq420ipbgmiqpcmb37.apps.googleusercontent.com';
+const SCOPES='https://www.googleapis.com/auth/drive.appdata https://www.googleapis.com/auth/userinfo.email';
+const FNAME='HubLedger-data.json';
+const LS_USER='hl_last_user';
+const GA={token:null,exp:0};
+function loadGIS(){return new Promise((res,rej)=>{if(window.google&&google.accounts&&google.accounts.oauth2)return res();const t=document.createElement('script');t.src='https://accounts.google.com/gsi/client';t.onload=res;t.onerror=()=>rej(new Error('Could not load Google sign-in. Check your internet.'));document.head.appendChild(t);});}
+function getToken(prompt,hint){return new Promise((res,rej)=>{
+  const c=google.accounts.oauth2.initTokenClient({client_id:CLIENT_ID,scope:SCOPES,prompt:prompt,login_hint:hint||undefined,
+    callback:r=>{if(r.error)rej(new Error(r.error));else{GA.token=r.access_token;GA.exp=Date.now()+(Number(r.expires_in||3600)-120)*1000;res(r.access_token);}},
+    error_callback:e=>rej(new Error((e&&e.type)||'popup_failed'))});
+  c.requestAccessToken();});}
+const reauthErr=()=>Object.assign(new Error('reauth'),{reauth:true});
+async function gfetch(url,opt){
+  opt=opt||{};
+  if(!GA.token||Date.now()>GA.exp){try{await loadGIS();await getToken('',localStorage.getItem(LS_USER)||'');}catch(e){throw reauthErr();}}
+  const r=await fetch(url,{...opt,headers:{...(opt.headers||{}),Authorization:'Bearer '+GA.token}});
+  if(r.status===401){GA.token=null;throw reauthErr();}
+  if(!r.ok)throw new Error('Drive error '+r.status);
+  return r;
+}
+async function driveFind(){const r=await gfetch('https://www.googleapis.com/drive/v3/files?spaces=appDataFolder&fields=files(id)&q='+encodeURIComponent("name='"+FNAME+"'"));const j=await r.json();return j.files&&j.files[0]?j.files[0].id:null;}
+async function driveRead(id){const r=await gfetch('https://www.googleapis.com/drive/v3/files/'+id+'?alt=media');return r.json();}
+async function driveCreate(data){const b='hlb'+Date.now();const body='--'+b+'\r\nContent-Type: application/json\r\n\r\n'+JSON.stringify({name:FNAME,parents:['appDataFolder']})+'\r\n--'+b+'\r\nContent-Type: application/json\r\n\r\n'+JSON.stringify(data)+'\r\n--'+b+'--';const r=await gfetch('https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart&fields=id',{method:'POST',headers:{'Content-Type':'multipart/related; boundary='+b},body});return (await r.json()).id;}
+async function driveUpdate(id,data){await gfetch('https://www.googleapis.com/upload/drive/v3/files/'+id+'?uploadType=media',{method:'PATCH',headers:{'Content-Type':'application/json'},body:JSON.stringify(data)});}
+
+function makeSync(email,id){
+  const ck=KEY+':'+email, dk=ck+':dirty';
+  const S={id:id,last:'',dirty:localStorage.getItem(dk)==='1',busy:false,timer:null,state:'saved',onStatus:()=>{},onRemote:null};
+  const set=v=>{S.state=v;S.onStatus(v);};
+  const setDirty=v=>{S.dirty=v;try{v?localStorage.setItem(dk,'1'):localStorage.removeItem(dk);}catch(e){}};
+  S.push=db=>{
+    const j=JSON.stringify(db);
+    try{localStorage.setItem(ck,j);}catch(e){}
+    if(j===S.last&&!S.dirty){return;}
+    if(j===S.last){return;}
+    setDirty(true);set('saving');clearTimeout(S.timer);S.timer=setTimeout(S.flush,1500);
+  };
+  S.flush=async()=>{
+    clearTimeout(S.timer);
+    if(!S.dirty)return;
+    if(S.busy){S.timer=setTimeout(S.flush,1000);return;}
+    if(!navigator.onLine){set('offline');return;}
+    S.busy=true;
+    try{
+      const j=localStorage.getItem(ck);const d=JSON.parse(j);
+      if(!S.id)S.id=await driveFind();
+      if(S.id)await driveUpdate(S.id,d);else S.id=await driveCreate(d);
+      S.last=j;
+      if(localStorage.getItem(ck)!==j){S.busy=false;set('saving');S.timer=setTimeout(S.flush,300);return;}
+      setDirty(false);set('saved');
+    }catch(e){set(e.reauth?'reauth':'offline');}
+    S.busy=false;
+  };
+  S.pull=async()=>{
+    if(S.dirty||S.busy||!S.id||!navigator.onLine)return;
+    try{
+      const d=normDb(await driveRead(S.id));const j=JSON.stringify(d);
+      if(S.dirty||j===S.last)return;
+      S.last=j;
+      if(j!==localStorage.getItem(ck)&&S.onRemote)S.onRemote(d);
+      set('saved');
+    }catch(e){if(e.reauth)set('reauth');}
+  };
+  S.reconnect=async()=>{try{await loadGIS();await getToken('',localStorage.getItem(LS_USER)||'');S.dirty?S.flush():S.pull();}catch(e){}};
+  const tick=()=>{S.dirty?S.flush():S.pull();};
+  const iv=setInterval(tick,30000);
+  const vis=()=>{if(document.visibilityState==='visible')tick();};
+  document.addEventListener('visibilitychange',vis);window.addEventListener('online',tick);
+  S.stop=()=>{clearInterval(iv);document.removeEventListener('visibilitychange',vis);window.removeEventListener('online',tick);};
+  return S;
+}
+async function openSession(email){
+  const ck=KEY+':'+email;
+  let cache=null;try{cache=JSON.parse(localStorage.getItem(ck));}catch(e){}
+  const dirty=localStorage.getItem(ck+':dirty')==='1';
+  let id=null,remote=null,reached=true;
+  try{id=await driveFind();if(id)remote=await driveRead(id);}catch(e){if(e.reauth&&!cache)throw e;reached=false;if(!cache)throw new Error('Could not reach Google Drive. Check internet and try again.');}
+  let init,push=false;
+  if(cache&&(dirty||!reached)){init=cache;push=dirty;}
+  else if(remote){init=remote;}
+  else if(cache){init=cache;push=true;}
+  else{let lg=null;try{lg=JSON.parse(localStorage.getItem(KEY));}catch(e){}init=lg||{};push=true;}
+  init=normDb(init);
+  const S=makeSync(email,id);
+  const j=JSON.stringify(init);
+  try{localStorage.setItem(ck,j);}catch(e){}
+  S.last=remote&&!push?j:'';
+  if(push||!reached){S.dirty=true;try{localStorage.setItem(ck+':dirty','1');}catch(e){}S.state=reached?'saving':'offline';setTimeout(S.flush,300);}
+  return {init,sync:S};
+}
+
+function LoginView({busy,err,onGo,noId}){
+  return <div style={{minHeight:'100vh',display:'flex',alignItems:'center',justifyContent:'center',padding:24,background:'var(--bg)'}}>
+    <div className="card" style={{maxWidth:360,width:'100%',padding:28,textAlign:'center'}}>
+      <div className="logo" style={{margin:'0 auto 14px'}}>HL</div>
+      <div className="h" style={{fontSize:22}}>Hub Ledger</div>
+      <div className="mut" style={{margin:'6px 0 20px',fontSize:13}}>Sign in with your Gmail. Your data is saved in that account's Google Drive and follows you on any device.</div>
+      <button className="btn btn-p" style={{width:'100%'}} disabled={busy||noId} onClick={onGo}>{busy?'Please wait\u2026':'Sign in with Google'}</button>
+      {noId&&<div style={{marginTop:14,fontSize:12,color:'#b91c1c'}}>Setup needed: paste your Google OAuth Client ID into CLIENT_ID in the app file.</div>}
+      {err&&<div style={{marginTop:14,fontSize:12,color:'#b91c1c'}}>{err}</div>}
+    </div>
+  </div>;
+}
+function App(){
+  const noId=CLIENT_ID.indexOf('PASTE_')===0;
+  const [phase,setPhase]=useState('boot');
+  const [err,setErr]=useState('');
+  const [sess,setSess]=useState(null);
+  const go=async(interactive)=>{
+    setErr('');setPhase('busy');
+    const hint=localStorage.getItem(LS_USER)||'';
+    try{
+      if(!interactive&&hint&&!navigator.onLine){
+        const ck=KEY+':'+hint;
+        if(localStorage.getItem(ck)){const s=await openSession(hint);setSess({...s,email:hint});setPhase('app');return;}
+      }
+      await loadGIS();
+      await getToken(interactive?'select_account':'',interactive?'':hint);
+      const u=await (await gfetch('https://www.googleapis.com/oauth2/v3/userinfo')).json();
+      if(!u.email)throw new Error('Could not read your Google email.');
+      localStorage.setItem(LS_USER,u.email);
+      const s=await openSession(u.email);
+      setSess({...s,email:u.email});setPhase('app');
+    }catch(e){
+      setPhase('login');
+      if(interactive)setErr(e.reauth?'Sign-in expired. Try again.':String(e.message||e));
+    }
+  };
+  useEffect(()=>{if(noId){setPhase('login');return;}if(localStorage.getItem(LS_USER))go(false);else setPhase('login');},[]);
+  const logout=async()=>{
+    const S=sess.sync;
+    try{if(S.dirty)await S.flush();}catch(e){}
+    if(S.dirty){if(!confirm('Some changes are not synced to Drive yet and will be lost. Sign out anyway?'))return;}
+    S.stop();
+    try{localStorage.removeItem(KEY+':'+sess.email);localStorage.removeItem(KEY+':'+sess.email+':dirty');localStorage.removeItem(LS_USER);}catch(e){}
+    try{if(GA.token&&window.google)google.accounts.oauth2.revoke(GA.token,()=>{});}catch(e){}
+    GA.token=null;setSess(null);setPhase('login');
+  };
+  if(phase==='app'&&sess)return <Main key={sess.email} init={sess.init} sync={sess.sync} user={{email:sess.email}} onLogout={logout}/>;
+  if(phase==='boot')return <div style={{minHeight:'100vh'}}/>;
+  return <LoginView busy={phase==='busy'} err={err} onGo={()=>go(true)} noId={noId}/>;
+}
+
+ReactDOM.createRoot(document.getElementById('root')).render(<App/>);
+</script>
+
+<script>
+(function(){
+  var root=document.getElementById('root');
+  try{
+    var src=document.getElementById('app-src').textContent;
+    var out=Babel.transform(src,{presets:['react']}).code;
+    var s=document.createElement('script');s.textContent=out;document.body.appendChild(s);
+  }catch(e){root.innerHTML='<pre style="padding:16px;white-space:pre-wrap;font:13px monospace">Hub Ledger could not start: '+String(e&&e.message||e)+'</pre>';}
+})();
+</script>
+
+
+</body></html>

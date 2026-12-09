@@ -1,18 +1,17 @@
 {
   "name": "Hub Ledger",
   "short_name": "Hub Ledger",
-  "description": "Financial and ledger tracking web app",
-  "start_url": "./Hub-Ledger-voice.html",
+  "start_url": "/HUB-LEDGER/Hub-Ledger-voice.html",
+  "scope": "/HUB-LEDGER/",
   "display": "standalone",
   "background_color": "#0D1B2A",
   "theme_color": "#0D1B2A",
-  "orientation": "portrait",
   "icons": [
     {
       "src": "icon.png",
-      "sizes": "512x512",
+      "sizes": "1024x1024",
       "type": "image/png",
-      "purpose": "any maskable"
+      "purpose": "any"
     }
   ]
 }

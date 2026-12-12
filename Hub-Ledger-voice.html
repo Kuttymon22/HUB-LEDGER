@@ -4,6 +4,9 @@
 <link rel="manifest" href="/HUB-LEDGER/manifest.json?v=4">
 <meta name="mobile-web-app-capable" content="yes">
 <title>Hub Ledger</title>
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'unsafe-inline' 'unsafe-eval' https://cdn.tailwindcss.com https://cdnjs.cloudflare.com https://cdn.jsdelivr.net https://accounts.google.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com https://accounts.google.com; font-src https://fonts.gstatic.com; img-src 'self' data: blob: https:; connect-src 'self' https://www.googleapis.com https://accounts.google.com https://oauth2.googleapis.com; frame-src https://accounts.google.com; manifest-src 'self'; worker-src 'self'; media-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'">
+<meta name="referrer" content="no-referrer">
+<script>if(window.top!==window.self){try{window.top.location.replace(window.self.location.href);}catch(e){document.documentElement.style.display='none';}}</script>
 </head><body>
 
 <meta name="claude:viewport-fit-sides" content="cover">
@@ -178,6 +181,7 @@ body,.m-ios,.m-android,.m-desktop{font-variant-numeric:tabular-nums}
 .dv{font-family:var(--hf);font-weight:700;font-size:1.05rem;color:var(--fg)}
 .sub{font-weight:600;color:var(--fg)}
 .sticky-sum{top:calc(env(safe-area-inset-top,0px) + 76px)}
+@media (max-width:480px){.nav-i{font-size:.64rem;padding:0}.m-android .nav-i .ic{width:min(64px,100%)}}
 /* tables */
 .tb th{font-weight:600;letter-spacing:.05em;background:var(--bg)}
 .tb td{padding:14px 12px;font-variant-numeric:tabular-nums}
@@ -224,6 +228,7 @@ function Ic({n,size=20,className=''}){const C=LR[n];return C?<C size={size} clas
 
 const DENOMS=[500,200,100,50,20,10];
 const KEY='xb_hub_ledger_v1';
+const IDLE_MS=30*60*1000;
 const H48=48*3600*1000;
 const pad=n=>String(n).padStart(2,'0');
 const todayStr=()=>{const d=new Date();return d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate());};
@@ -235,10 +240,32 @@ const isIOS=()=>/iPad|iPhone|iPod/.test(navigator.userAgent)||(navigator.platfor
 const waLink=(phone,text)=>{const d=(phone||'').replace(/\D/g,'');const p=d.length===10?'91'+d:d;return 'https://wa.me/'+p+'?text='+encodeURIComponent(text);};
 const keep=a=>(a||[]).filter(e=>Date.now()-e.ts<H48);
 
+const BAG_TYPES=['Missing','Damages'];
+const DRIVE_HOSTS=['drive.google.com','docs.google.com','drive.usercontent.google.com'];
+function driveLink(v){
+  let t=String(v==null?'':v).trim();
+  if(!t||t.length>600)return '';
+  if(!/^https?:\/\//i.test(t)){if(/^[a-z][a-z0-9+.-]*:/i.test(t))return '';t='https://'+t;}
+  try{const u=new URL(t);if(u.username||u.password)return '';if(DRIVE_HOSTS.indexOf(u.hostname.toLowerCase())<0)return '';u.protocol='https:';return u.href;}catch(e){return '';}
+}
+function normBag(a){
+  if(!Array.isArray(a))return [];
+  const out=[];
+  a.forEach(x=>{
+    if(!x||typeof x!=='object')return;
+    const awb=String(x.awb==null?'':x.awb).replace(/\s+/g,'').slice(0,40);
+    if(!awb)return;
+    const ts=Number(x.ts);
+    out.push({id:String(x.id||uid()).slice(0,40),ts:isNaN(ts)?Date.now():ts,date:/^\d{4}-\d{2}-\d{2}$/.test(x.date||'')?x.date:todayStr(),awb,type:BAG_TYPES.indexOf(x.type)>=0?x.type:'Missing',link:driveLink(x.link)});
+  });
+  return out;
+}
 function normDb(d){
   d=d||{};
-  return {srs:d.srs||[],balances:d.balances||{},entries:keep(d.entries),reports:d.reports||[],enq:d.enq||[]};
+  return {srs:d.srs||[],balances:d.balances||{},entries:keep(d.entries),reports:d.reports||[],enq:d.enq||[],bagOut:normBag(d.bagOut)};
 }
+function snapSave(db){try{localStorage.setItem(KEY+':snap',JSON.stringify({ts:Date.now(),db:db}));}catch(e){}}
+function snapGet(){try{const j=JSON.parse(localStorage.getItem(KEY+':snap'));return j&&j.db?j:null;}catch(e){return null;}}
 function useWidth(){const [w,setW]=useState(window.innerWidth);useEffect(()=>{const f=()=>setW(window.innerWidth);window.addEventListener('resize',f);return()=>window.removeEventListener('resize',f);},[]);return w;}
 function save(name,href){try{const a=document.createElement('a');a.href=href;a.download=name;document.body.appendChild(a);a.click();a.remove();}catch(e){}}
 async function copyText(t){try{await navigator.clipboard.writeText(t);return true;}catch(e){return false;}}
@@ -319,6 +346,8 @@ function Dashboard({db,setDb,say,setModal,goto}){
   const rows=all.filter(s=>(showAll||s.bal!==0)&&(s.name+' '+s.sid).toLowerCase().includes(q.toLowerCase())).sort((a,b)=>(Math.abs(b.bal)-Math.abs(a.bal))||a.name.localeCompare(b.name));
   const sh=all.filter(s=>s.bal<0).length,ex=all.filter(s=>s.bal>0).length,ok=all.length-sh-ex;
   const rep=db.reports||[];
+  const bag=db.bagOut||[];
+  const bMiss=bag.filter(r=>r.type!=='Damages').length,bDmg=bag.length-bMiss;
   const sample=()=>{
     const mk=(sid,name,phone,bal)=>({id:uid(),sid,name,phone,bal});
     const l=[mk('XB1001','Sample · Ravi K','9000000001',-150),mk('XB1002','Sample · Anil P','9000000002',50),mk('XB1003','Sample · Vishnu M','9000000003',0),mk('XB1004','Sample · Joseph T','9000000004',-30)];
@@ -348,6 +377,17 @@ function Dashboard({db,setDb,say,setModal,goto}){
           <div className="min-w-0 flex-1"><div className="wl-n num truncate">{r.awb}</div><div className="wl-s truncate">{[r.srName,r.pincode,niceDate(r.date)].filter(Boolean).join(' · ')}</div></div>
           <span className={'pill '+(r.status==='Lost'?'lost':'sus')}>{r.status}</span>
         </div>)}
+      </div>
+    </div>}
+    {bag.length>0&&<div className="flex flex-col gap-2">
+      <div className="flex items-center justify-between gap-3"><div className="h text-base">Bag Out Issues &amp; Damages <span className="mut text-sm">({bag.length})</span></div><button className="btn btn-sm" onClick={()=>goto('bag')}>{bag.length>5?'View all':'Open'}</button></div>
+      <div className="flex flex-wrap gap-2"><span className="chip" style={{color:'var(--down)'}}>{bMiss} missing</span><span className="chip" style={{color:'var(--warn)'}}>{bDmg} damages</span></div>
+      <div className="card wl">
+        {bag.slice(0,5).map(r=>{const h=driveLink(r.link);return <div className="wl-r" key={r.id} role="button" tabIndex={0} onClick={()=>goto('bag')} onKeyDown={e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();goto('bag');}}}>
+          <div className="min-w-0 flex-1"><div className="wl-n num truncate">{r.awb}</div><div className="wl-s truncate">{niceDate(r.date)}</div></div>
+          <span className={'pill '+(r.type==='Damages'?'sus':'lost')}>{r.type}</span>
+          {h&&<a className="btn btn-sm" href={h} target="_blank" rel="noopener noreferrer" onClick={e=>e.stopPropagation()} aria-label={'View CCTV for '+r.awb}>CCTV</a>}
+        </div>;})}
       </div>
     </div>}
     <div className="flex flex-wrap items-center gap-2">
@@ -698,12 +738,13 @@ function BackupModal({db,setDb,say,onClose}){
   const [armed,setArmed]=useState(false);
   const [wipe,setWipe]=useState(false);
   const fileRef=useRef(null);
+  const snap=useMemo(snapGet,[]);
   const onFile=e=>{const fl=e.target.files&&e.target.files[0];if(!fl)return;const r=new FileReader();r.onload=()=>setTxt(String(r.result||''));r.readAsText(fl);};
   const restore=()=>{
     let d;try{d=JSON.parse(txt);}catch(e){say('That is not valid backup JSON');return;}
     if(!d||!Array.isArray(d.srs)){say('Backup is missing the SR list');return;}
     if(!armed){setArmed(true);return;}
-    setDb({srs:d.srs,balances:d.balances||{},entries:keep(d.entries),reports:d.reports||[],enq:d.enq||[]});
+    snapSave(db);setDb(normDb({...d,srs:d.srs}));
     say('Backup restored');onClose();
   };
   return <Modal title="Backup & restore" onClose={onClose}>
@@ -714,12 +755,16 @@ function BackupModal({db,setDb,say,onClose}){
       <button className="btn btn-p flex-1" onClick={async()=>say((await copyText(json))?'Backup copied':'Copy blocked here. Select the text and copy it.')}><Ic n="Copy" size={18}/>Copy backup</button>
       <button className="btn flex-1" onClick={()=>{save('hub-ledger-backup-'+todayStr()+'.json','data:application/json;charset=utf-8,'+encodeURIComponent(json));}}><Ic n="Download" size={18}/>Download</button>
     </div>
+    {snap&&<div className="mb-4 p-3" style={{border:'1px solid var(--line)',borderRadius:10}}>
+      <div className="text-sm mb-2">Safety copy from {new Date(snap.ts).toLocaleString('en-GB')} (taken just before the last restore or erase).</div>
+      <button className="btn btn-sm w-full" onClick={()=>{setDb(normDb(snap.db));say('Previous data brought back');onClose();}}><Ic n="History" size={18}/>Undo last restore / erase</button>
+    </div>}
     <div className="lbl mb-2">Restore</div>
     <textarea className="inp" value={txt} onChange={e=>{setTxt(e.target.value);setArmed(false);}} placeholder="Paste backup text here" style={{minHeight:90,fontSize:12}} aria-label="Paste backup JSON"/>
     <input ref={fileRef} type="file" accept=".json,application/json" onChange={onFile} className="mt-2 text-sm" aria-label="Choose backup file"/>
     <button className={'btn w-full mt-3 '+(armed?'btn-dc':'btn-p')} disabled={!txt.trim()} style={!txt.trim()?{opacity:.5}:null} onClick={restore}><Ic n="Upload" size={18}/>{armed?'Tap again to replace all current data':'Restore from backup'}</button>
     <div className="mt-5 pt-4" style={{borderTop:'1px solid var(--line)'}}>
-      <button className={'btn btn-sm w-full '+(wipe?'btn-dc':'btn-d')} onClick={()=>{if(!wipe){setWipe(true);setTimeout(()=>setWipe(false),3500);return;}setDb({srs:[],balances:{},entries:[],reports:[],enq:[]});say('All data erased');onClose();}}><Ic n="Trash2" size={18}/>{wipe?'Tap again to erase everything':'Erase all data on this device'}</button>
+      <button className={'btn btn-sm w-full '+(wipe?'btn-dc':'btn-d')} onClick={()=>{if(!wipe){setWipe(true);setTimeout(()=>setWipe(false),3500);return;}snapSave(db);setDb({srs:[],balances:{},entries:[],reports:[],enq:[],bagOut:[]});say('All data erased. You can undo from Backup.');onClose();}}><Ic n="Trash2" size={18}/>{wipe?'Tap again to erase everything':'Erase all data on this device'}</button>
     </div>
   </Modal>;
 }
@@ -795,7 +840,69 @@ function Enquiries({db,setDb,say}){
     </div>}
   </div>;
 }
-const TABS=[['dash','Dashboard','LayoutDashboard'],['sr','SR Master','Users'],['cash','Cash Counter','Banknote'],['hist','History','History'],['tally','Scan Tally','ScanLine'],['enq','SR Enquiry','UserPlus']];
+
+function BagOut({db,setDb,say,mode}){
+  const blank=()=>({awb:'',type:'',link:''});
+  const [f,setF]=useState(blank);
+  const [edit,setEdit]=useState(null);
+  const [dup,setDup]=useState(false);
+  const [cf,setCf]=useConfirm();
+  const list=db.bagOut||[];
+  const nMiss=list.filter(r=>r.type!=='Damages').length,nDmg=list.length-nMiss;
+  const upd=(k,v)=>{setF(p=>({...p,[k]:v}));setDup(false);};
+  const submit=()=>{
+    const awb=f.awb.replace(/\s+/g,'');
+    const miss=[];
+    if(!awb)miss.push('AWB number');
+    if(!f.type)miss.push('type (Missing or Damages)');
+    if(!f.link.trim())miss.push('CCTV link');
+    if(miss.length){say('Required: '+miss.join(', '));return;}
+    const link=driveLink(f.link);
+    if(!link){say('Paste a Google Drive link (drive.google.com)');return;}
+    const same=list.find(x=>x.awb.toLowerCase()===awb.toLowerCase()&&x.type===f.type&&x.id!==edit);
+    if(same&&!dup){setDup(true);say('This AWB is already listed as '+f.type+'. Tap Save again to add anyway.');return;}
+    if(edit){setDb(d=>({...d,bagOut:(d.bagOut||[]).map(x=>x.id===edit?{...x,awb,type:f.type,link}:x)}));say('Entry updated');}
+    else{setDb(d=>({...d,bagOut:[{id:uid(),ts:Date.now(),date:todayStr(),awb,type:f.type,link},...(d.bagOut||[])]}));say('Entry added');}
+    setF(blank());setEdit(null);setDup(false);
+  };
+  const startEdit=r=>{setF({awb:r.awb,type:r.type,link:r.link});setEdit(r.id);setDup(false);window.scrollTo({top:0,behavior:'smooth'});};
+  const cancel=()=>{setF(blank());setEdit(null);setDup(false);};
+  const del=r=>{if(cf!==r.id){setCf(r.id);return;}setDb(d=>({...d,bagOut:(d.bagOut||[]).filter(x=>x.id!==r.id)}));setCf(null);if(edit===r.id)cancel();say('Entry deleted');};
+  const Lk=({u})=>{const h=driveLink(u);return h?<a href={h} target="_blank" rel="noopener noreferrer" className="font-semibold" style={{color:'var(--accent-text)',textDecoration:'underline'}}>View CCTV</a>:<span className="mut">—</span>;};
+  const Badge=({t})=><span className={'pill '+(t==='Damages'?'sus':'lost')}>{t}</span>;
+  const Acts=({r})=><div className="flex gap-2 justify-end">
+    <button className="btn btn-sm" onClick={()=>startEdit(r)} aria-label={'Modify '+r.awb}><Ic n="Pencil" size={18}/>Modify</button>
+    <button className={'btn btn-sm '+(cf===r.id?'btn-dc':'btn-d')} onClick={()=>del(r)} aria-label={'Delete '+r.awb}><Ic n="Trash2" size={18}/>{cf===r.id?'Confirm':'Delete'}</button>
+  </div>;
+  return <div className="flex flex-col gap-4">
+    <div className="card flex flex-col gap-3">
+      <div className="flex items-center justify-between gap-2"><div className="h text-base">{edit?'Modify entry':'New entry'}</div>{edit&&<button className="btn btn-sm" onClick={cancel}>Cancel</button>}</div>
+      <Field label="AWB number *"><input className="inp num" id="b-awb" maxLength={40} value={f.awb} onChange={e=>upd('awb',e.target.value)} placeholder="Type or paste AWB" autoCapitalize="characters" autoCorrect="off"/></Field>
+      <div><span className="lbl block mb-1.5">Type *</span>
+        <div className="seg" role="group" aria-label="Type">
+          <button type="button" aria-pressed={f.type==='Missing'} className={f.type==='Missing'?'on':''} onClick={()=>upd('type','Missing')} style={f.type==='Missing'?{color:'var(--down)'}:null}>Missing<span className="block text-xs font-normal">shipment missing from the bag</span></button>
+          <button type="button" aria-pressed={f.type==='Damages'} className={f.type==='Damages'?'on':''} onClick={()=>upd('type','Damages')} style={f.type==='Damages'?{color:'var(--warn)'}:null}>Damages<span className="block text-xs font-normal">arrived damaged in the bag</span></button>
+        </div>
+      </div>
+      <Field label="CCTV footage link *" hint="Paste the Google Drive link of the CCTV footage"><input className="inp" id="b-link" inputMode="url" maxLength={600} autoCapitalize="none" autoCorrect="off" value={f.link} onChange={e=>upd('link',e.target.value)} placeholder="https://drive.google.com/..."/></Field>
+      <button className="btn btn-p" onClick={submit}><Ic n={edit?'Save':'Plus'}/>{edit?'Save changes':'Save entry'}</button>
+    </div>
+    <div className="flex flex-wrap items-center gap-2">
+      <div className="h text-base mr-auto">Entries <span className="mut font-normal text-sm">· {nMiss} missing · {nDmg} damages</span></div>
+    </div>
+    {!list.length?<Empty title="Nothing here yet" text="Missing and damaged shipments found at bag-out will be listed here with their CCTV link."/>:
+    mode==='desktop'?<div className="card scroll-x" style={{padding:0}}><table className="tb"><thead><tr><th>AWB</th><th>Type</th><th>Date</th><th>CCTV link</th><th></th></tr></thead><tbody>
+      {list.map(r=><tr key={r.id}><td className="num font-semibold">{r.awb}</td><td><Badge t={r.type}/></td><td className="whitespace-nowrap">{niceDate(r.date)}</td><td><Lk u={r.link}/></td><td><Acts r={r}/></td></tr>)}
+    </tbody></table></div>:
+    <div className="flex flex-col gap-3">{list.map(r=><div className="card flex flex-col gap-2" key={r.id}>
+      <div className="flex items-start justify-between gap-2"><div className="num font-bold break-all">{r.awb}</div><Badge t={r.type}/></div>
+      <div className="mut text-sm">{niceDate(r.date)}</div>
+      <div className="text-sm"><Lk u={r.link}/></div>
+      <Acts r={r}/>
+    </div>)}</div>}
+  </div>;
+}
+const TABS=[['dash','Dashboard','LayoutDashboard'],['sr','SR Master','Users','SRs'],['cash','Cash Counter','Banknote','Cash'],['hist','History','History'],['tally','Scan Tally','ScanLine','Tally'],['enq','SR Enquiry','UserPlus','Enquiry'],['bag','Bag Out Issues & Damages','AlertTriangle','Bag Out']];
 function Main({init,user,sync,onLogout}){
   const [db,setDb]=useState(()=>normDb(init));
   const [st,setSt]=useState(sync.state);
@@ -811,9 +918,26 @@ function Main({init,user,sync,onLogout}){
   const tt=useRef(null);
   const say=useCallback(m=>{setToast(m);clearTimeout(tt.current);tt.current=setTimeout(()=>setToast(null),2800);},[]);
   const goto=useCallback(t=>{setTab(t);window.scrollTo({top:0});},[]);
+  const [locked,setLocked]=useState(false);
+  const lastAct=useRef(Date.now());
+  useEffect(()=>{
+    const bump=()=>{lastAct.current=Date.now();};
+    const ev=['pointerdown','keydown','touchstart','wheel'];
+    ev.forEach(n=>window.addEventListener(n,bump,{passive:true}));
+    const iv=setInterval(()=>{if(Date.now()-lastAct.current>IDLE_MS)setLocked(true);},30000);
+    return()=>{ev.forEach(n=>window.removeEventListener(n,bump));clearInterval(iv);};
+  },[]);
+  const unlock=async()=>{
+    try{
+      await loadGIS();await getToken('select_account',user.email);
+      const u=await (await gfetch('https://www.googleapis.com/oauth2/v3/userinfo')).json();
+      if(u.email&&String(u.email).toLowerCase()===String(user.email).toLowerCase()){lastAct.current=Date.now();setLocked(false);}
+      else say('Please choose '+user.email+' to unlock');
+    }catch(e){say('Could not unlock. Try again.');}
+  };
   const title=(TABS.find(t=>t[0]===tab)||TABS[0])[1];
   const common={db,setDb,say,setModal,mode,goto};
-  const page=tab==='dash'?<Dashboard {...common}/>:tab==='sr'?<SRMaster {...common}/>:tab==='cash'?<Counter {...common}/>:tab==='hist'?<History {...common}/>:tab==='enq'?<Enquiries {...common}/>:<Tally {...common}/>;
+  const page=tab==='dash'?<Dashboard {...common}/>:tab==='sr'?<SRMaster {...common}/>:tab==='cash'?<Counter {...common}/>:tab==='hist'?<History {...common}/>:tab==='enq'?<Enquiries {...common}/>:tab==='bag'?<BagOut {...common}/>:<Tally {...common}/>;
   const backupBtn0=<button className="btn btn-sm" onClick={()=>setModal({type:'backup'})} aria-label="Backup and restore"><Ic n="Archive" size={18}/><span className={mode==='desktop'?'':'hidden sm:inline'}>Backup</span></button>;
   const stTxt={saved:'\u2713 Drive',saving:'Saving\u2026',offline:'Offline',reauth:'Reconnect'}[st]||'';
   const chip=<button className="btn btn-sm" title={user.email} onClick={()=>{if(st==='reauth')sync.reconnect();else if(st==='offline')sync.flush();}} style={{color:st==='saved'?'#15803d':st==='reauth'||st==='offline'?'#b91c1c':undefined}}>{stTxt}</button>;
@@ -836,11 +960,19 @@ function Main({init,user,sync,onLogout}){
       </div>
     </div>
     {mode!=='desktop'&&<nav className="nav backdrop-blur-md" aria-label="Main">
-      {TABS.map(([k,l,i])=><button key={k} className={'nav-i '+(tab===k?'on':'')} onClick={()=>goto(k)} aria-current={tab===k?'page':undefined}><span className="ic"><Ic n={i} size={mode==='ios'?24:22}/></span><span className="lb">{l}</span></button>)}
+      {TABS.map(([k,l,i,sh])=><button key={k} className={'nav-i '+(tab===k?'on':'')} onClick={()=>goto(k)} aria-current={tab===k?'page':undefined}><span className="ic"><Ic n={i} size={mode==='ios'?24:22}/></span><span className="lb">{sh||l}</span></button>)}
     </nav>}
     {modal&&modal.type==='settle'&&<SettleModal sr={modal.sr} db={db} setDb={setDb} say={say} onClose={()=>setModal(null)}/>}
     {modal&&modal.type==='backup'&&<BackupModal db={db} setDb={setDb} say={say} onClose={()=>setModal(null)}/>}
     {modal&&modal.type==='img'&&<ImgModal src={modal.src} name={modal.name} onClose={()=>setModal(null)}/>}
+    {locked&&<div role="dialog" aria-modal="true" aria-label="Locked" style={{position:'fixed',inset:0,zIndex:200,background:'var(--bg)',display:'flex',alignItems:'center',justifyContent:'center',padding:24}}>
+      <div className="card" style={{maxWidth:340,width:'100%',textAlign:'center'}}>
+        <div className="logo" style={{margin:'0 auto 12px'}}>HL</div>
+        <div className="h text-lg">Locked</div>
+        <p className="mut text-sm" style={{margin:'6px 0 16px'}}>Locked after a period of inactivity. Your data is safe. Confirm with Google to continue.</p>
+        <button className="btn btn-p" style={{width:'100%'}} onClick={unlock}>Unlock with Google</button>
+      </div>
+    </div>}
     {toast&&<div className="toast" role="status">{toast}</div>}
   </div>;
 }
@@ -980,7 +1112,7 @@ function App(){
     try{if(S.dirty)await S.flush();}catch(e){}
     if(S.dirty){if(!confirm('Some changes are not synced to Drive yet and will be lost. Sign out anyway?'))return;}
     S.stop();
-    try{localStorage.removeItem(KEY+':'+sess.email);localStorage.removeItem(KEY+':'+sess.email+':dirty');localStorage.removeItem(LS_USER);}catch(e){}
+    try{localStorage.removeItem(KEY+':'+sess.email);localStorage.removeItem(KEY+':'+sess.email+':dirty');localStorage.removeItem(KEY+':snap');localStorage.removeItem(LS_USER);}catch(e){}
     try{if(GA.token&&window.google)google.accounts.oauth2.revoke(GA.token,()=>{});}catch(e){}
     GA.token=null;setSess(null);setPhase('login');
   };

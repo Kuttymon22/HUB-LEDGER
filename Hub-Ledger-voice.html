@@ -183,7 +183,7 @@ body,.m-ios,.m-android,.m-desktop{font-variant-numeric:tabular-nums}
 .sticky-sum{top:calc(env(safe-area-inset-top,0px) + 76px)}
 @media (max-width:480px){.nav-i{font-size:.64rem;padding:0}.m-android .nav-i .ic{width:min(64px,100%)}}
 /* glass buttons: pill-shaped jelly glass */
-.btn-glass{position:relative;isolation:isolate;overflow:hidden;display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:48px;padding:0 26px;border-radius:999px;font-weight:700;font-size:.95rem;line-height:1;white-space:nowrap;cursor:pointer;color:#fff;text-shadow:0 1px 2px rgba(6,78,59,.45);background:linear-gradient(180deg,#34b96d 0%,#15803d 58%,#1a9a4f 100%);border:1px solid rgba(255,255,255,.4);box-shadow:0 10px 22px rgba(21,128,61,.38),0 2px 0 rgba(255,255,255,.35) inset,0 -10px 16px rgba(134,239,172,.5) inset,0 0 0 1px rgba(21,128,61,.35);-webkit-backdrop-filter:blur(12px) saturate(170%);backdrop-filter:blur(12px) saturate(170%);transition:transform .12s,box-shadow .12s}
+.btn-glass{position:relative;isolation:isolate;overflow:hidden;display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:40px;padding:0 20px;border-radius:999px;font-weight:700;font-size:.875rem;line-height:1;white-space:nowrap;cursor:pointer;color:#fff;text-shadow:0 1px 2px rgba(6,78,59,.45);background:linear-gradient(180deg,#34b96d 0%,#15803d 58%,#1a9a4f 100%);border:1px solid rgba(255,255,255,.4);box-shadow:0 10px 22px rgba(21,128,61,.38),0 2px 0 rgba(255,255,255,.35) inset,0 -10px 16px rgba(134,239,172,.5) inset,0 0 0 1px rgba(21,128,61,.35);-webkit-backdrop-filter:blur(12px) saturate(170%);backdrop-filter:blur(12px) saturate(170%);transition:transform .12s,box-shadow .12s}
 .btn-glass::before{content:"";position:absolute;z-index:-1;left:9%;right:9%;top:3px;height:44%;border-radius:999px;background:linear-gradient(180deg,rgba(255,255,255,.62),rgba(255,255,255,.05));pointer-events:none}
 .btn-glass::after{content:"";position:absolute;z-index:-1;left:16%;right:16%;bottom:2px;height:36%;border-radius:999px;background:radial-gradient(ellipse at center,rgba(187,247,208,.75),rgba(187,247,208,0) 72%);pointer-events:none}
 .btn-glass:active{transform:scale(.97)}
@@ -191,7 +191,7 @@ body,.m-ios,.m-android,.m-desktop{font-variant-numeric:tabular-nums}
 .btn-glass.danger::after{background:radial-gradient(ellipse at center,rgba(254,202,202,.75),rgba(254,202,202,0) 72%)}
 .btn-glass.quiet{color:#1f2937;text-shadow:none;background:linear-gradient(180deg,rgba(226,232,240,.95) 0%,rgba(148,163,184,.55) 60%,rgba(203,213,225,.9) 100%);border-color:rgba(255,255,255,.7);box-shadow:0 6px 14px rgba(100,116,139,.25),0 2px 0 rgba(255,255,255,.8) inset,0 -6px 12px rgba(255,255,255,.55) inset,0 0 0 1px rgba(100,116,139,.3)}
 .btn-glass.quiet::after{background:radial-gradient(ellipse at center,rgba(255,255,255,.7),rgba(255,255,255,0) 72%)}
-.btn-glass.sm{min-height:38px;padding:0 18px;font-size:.84rem}
+.btn-glass.sm{min-height:34px;padding:0 15px;font-size:.8rem}
 .btn-glass:disabled{opacity:.5;cursor:not-allowed;box-shadow:none;filter:saturate(.6)}
 .btn-glass:focus-visible{outline:2px solid #1E3A8A;outline-offset:3px}
 /* tables */
@@ -445,7 +445,7 @@ function Dashboard({db,setDb,say,setModal,goto}){
         <div><div className="lbl">System COD</div><div className="num text-xl font-bold">{inr(tSys)}</div></div>
         <div><div className="lbl">Cash collected</div>
           <button type="button" className="num text-xl font-bold" style={{textAlign:'left',textDecoration:'underline dotted',textUnderlineOffset:4,cursor:'pointer',background:'none',border:'none',padding:0,color:'inherit'}} onClick={()=>setShowDen(true)} aria-label="Show denomination of cash collected">{inr(tCash)}</button>
-          <div className="mt-2"><button type="button" className={'btn-glass '+(dcf==='dep'?'danger':'')} disabled={!tCash} onClick={deposit}><Ic n="Landmark" size={18}/>{dcf==='dep'?'Tap again to confirm':'Bank Deposit'}</button></div>
+          <div className="mt-2"><button type="button" className={'btn-glass '+(dcf==='dep'?'danger':'')} disabled={!tCash} onClick={deposit}><Ic n="Landmark" size={16}/>{dcf==='dep'?'Tap again to confirm':'Bank Deposit'}</button></div>
           {deps[0]&&<div className="mt-2"><div className="mut text-xs mb-1">Last deposit {clock(deps[0].ts)} · {inr(deps[0].amount)}</div>{canUndo&&<button type="button" className={'btn-glass sm '+(dcf==='undo'?'danger':'quiet')} onClick={undoDeposit}>{dcf==='undo'?'Tap again to undo':'Undo deposit'}</button>}</div>}
         </div>
         <div><div className="lbl" style={{color:'var(--down)'}}>Shortage</div><div className="num text-xl font-bold" style={{color:tShort?'var(--down)':'var(--muted)'}}>▼ {inr(tShort)}</div></div>

@@ -240,6 +240,17 @@ const isIOS=()=>/iPad|iPhone|iPod/.test(navigator.userAgent)||(navigator.platfor
 const waLink=(phone,text)=>{const d=(phone||'').replace(/\D/g,'');const p=d.length===10?'91'+d:d;return 'https://wa.me/'+p+'?text='+encodeURIComponent(text);};
 const keep=a=>(a||[]).filter(e=>Date.now()-e.ts<H48);
 
+function normDep(a){
+  if(!Array.isArray(a))return [];
+  const out=[];
+  a.forEach(x=>{
+    if(!x||typeof x!=='object')return;
+    const notes={};DENOMS.forEach(d=>{notes[d]=num(x.notes&&x.notes[d]);});
+    const ts=Number(x.ts);
+    out.push({id:String(x.id||uid()).slice(0,40),ts:isNaN(ts)?Date.now():ts,date:/^\d{4}-\d{2}-\d{2}$/.test(x.date||'')?x.date:todayStr(),amount:num(x.amount),notes,coins:num(x.coins),ids:Array.isArray(x.ids)?x.ids.slice(0,500).map(i=>String(i).slice(0,40)):[]});
+  });
+  return out.slice(0,500);
+}
 const BAG_TYPES=['Missing','Damages'];
 const DRIVE_HOSTS=['drive.google.com','docs.google.com','drive.usercontent.google.com'];
 function driveLink(v){
@@ -262,7 +273,7 @@ function normBag(a){
 }
 function normDb(d){
   d=d||{};
-  return {srs:d.srs||[],balances:d.balances||{},entries:keep(d.entries),reports:d.reports||[],enq:d.enq||[],bagOut:normBag(d.bagOut)};
+  return {srs:d.srs||[],balances:d.balances||{},entries:keep(d.entries),reports:d.reports||[],enq:d.enq||[],bagOut:normBag(d.bagOut),deposits:normDep(d.deposits)};
 }
 function snapSave(db){try{localStorage.setItem(KEY+':snap',JSON.stringify({ts:Date.now(),db:db}));}catch(e){}}
 function snapGet(){try{const j=JSON.parse(localStorage.getItem(KEY+':snap'));return j&&j.db?j:null;}catch(e){return null;}}
@@ -333,15 +344,70 @@ function balMsg(sr,bal){
   if(bal>0)return `Hi ${sr.name}, the hub owes you an EXCESS amount of ${inr(bal)} from cash reconciliation. Please collect it from the hub in-charge.`;
   return `Hi ${sr.name}, your cash reconciliation account with the hub is fully settled (₹0).`;
 }
+function aggCash(list){const notes={};DENOMS.forEach(d=>{notes[d]=0;});let coins=0,total=0;(list||[]).forEach(e=>{DENOMS.forEach(d=>{notes[d]+=num(e.notes&&e.notes[d]);});coins+=num(e.coins);total+=num(e.physical);});return {notes,coins,total};}
+const clock=ts=>new Date(ts).toLocaleTimeString('en-IN',{hour:'numeric',minute:'2-digit'});
+function denomText(a,day){
+  let t='*Cash Denomination*\n'+niceDate(day)+' · '+clock(Date.now())+'\n\n';
+  DENOMS.forEach(d=>{if(a.notes[d])t+='₹'+d+' × '+a.notes[d]+' = '+inr(d*a.notes[d])+'\n';});
+  if(a.coins)t+='Coins = '+inr(a.coins)+'\n';
+  return t+'\n*Total = '+inr(a.total)+'*';
+}
+function drawDenom(a,day){
+  const rows=DENOMS.map(d=>['₹'+d+' notes',a.notes[d],d*a.notes[d]]);rows.push(['Coins (₹5/₹2/₹1)',null,a.coins]);
+  const W=760,y1=274,yEnd=y1+rows.length*46+12,H=yEnd+150;
+  const c=document.createElement('canvas');c.width=W;c.height=H;const x=c.getContext('2d');
+  const F='Inter, system-ui, -apple-system, "Segoe UI", Roboto, Arial, sans-serif';
+  const T=(s,px,py,o={})=>{x.font=(o.w||400)+' '+(o.s||22)+'px '+F;x.fillStyle=o.c||'#111827';x.textAlign=o.a||'left';x.fillText(String(s),px,py);};
+  const R=n=>'₹'+Math.abs(n).toLocaleString('en-IN');
+  x.fillStyle='#fff';x.fillRect(0,0,W,H);
+  x.fillStyle='#111827';x.fillRect(0,0,W,116);
+  x.fillStyle='#F5A100';x.fillRect(0,116,W,8);
+  T('CASH DENOMINATION',48,58,{s:30,w:700,c:'#fff'});
+  T('Xpressbees hub · Cash collected',48,92,{s:18,c:'#F5A100'});
+  [['Date',niceDate(day)],['Time',clock(Date.now())]].forEach((r,i)=>{const y=178+i*40;T(r[0],48,y,{s:19,c:'#6B7280'});T(r[1],712,y,{s:22,w:600,a:'right'});});
+  x.fillStyle='#F3F4F6';x.fillRect(48,232,664,42);
+  T('NOTE',64,260,{s:15,w:600,c:'#6B7280'});T('COUNT',420,260,{s:15,w:600,c:'#6B7280',a:'right'});T('AMOUNT',696,260,{s:15,w:600,c:'#6B7280',a:'right'});
+  rows.forEach((r,i)=>{
+    const y0=y1+i*46,z=!r[2];
+    T(r[0],64,y0+31,{s:22,w:500,c:z?'#9CA3AF':'#111827'});
+    T(r[1]==null?'—':'× '+r[1],420,y0+31,{s:22,c:z?'#9CA3AF':'#111827',a:'right'});
+    T(R(r[2]),696,y0+31,{s:22,w:600,c:z?'#9CA3AF':'#111827',a:'right'});
+    x.fillStyle='#E5E7EB';x.fillRect(48,y0+45,664,1);
+  });
+  x.fillStyle='#111827';x.fillRect(48,yEnd,664,2);
+  T('Total Cash Collected',48,yEnd+50,{s:24,w:700});T(R(a.total),712,yEnd+52,{s:30,w:700,a:'right'});
+  T('Generated '+new Date().toLocaleString('en-GB'),48,H-30,{s:16,c:'#9CA3AF'});
+  return c.toDataURL('image/png');
+}
 function Dashboard({db,setDb,say,setModal,goto}){
   const [q,setQ]=useState('');
   const [showAll,setShowAll]=useState(false);
   const [pick,setPick]=useState('');
+  const [showDen,setShowDen]=useState(false);
+  const [dcf,setDcf]=useConfirm();
   const day=pick||todayStr();
   const de=(db.entries||[]).filter(e=>e.date===day);
-  const tSys=de.reduce((a,e)=>a+e.system,0),tCash=de.reduce((a,e)=>a+e.physical,0);
+  const tSys=de.reduce((a,e)=>a+e.system,0),tCash=de.filter(e=>!e.dep).reduce((a,e)=>a+e.physical,0);
   const tShort=de.reduce((a,e)=>a+(e.diff<0?-e.diff:0),0),tEx=de.reduce((a,e)=>a+(e.diff>0?e.diff:0),0);
   const tNet=tEx-tShort;
+  const live=de.filter(e=>!e.dep);
+  const agg=aggCash(live);
+  const deps=(db.deposits||[]).filter(x=>x.date===day).sort((a,b)=>b.ts-a.ts);
+  const deposit=()=>{
+    if(!live.length||!tCash){say('No cash to deposit');return;}
+    if(dcf!=='dep'){setDcf('dep');return;}
+    const ids=live.map(e=>e.id),ts=Date.now();
+    const rec={id:uid(),ts,date:day,amount:tCash,notes:agg.notes,coins:agg.coins,ids};
+    setDb(d=>({...d,entries:d.entries.map(e=>ids.indexOf(e.id)>=0?{...e,dep:ts}:e),deposits:[rec,...(d.deposits||[])]}));
+    setDcf(null);setShowDen(false);say('Deposited '+inr(tCash)+'. Cash collected is now ₹0');
+  };
+  const undoDeposit=()=>{
+    const last=deps[0];if(!last)return;
+    if(dcf!=='undo'){setDcf('undo');return;}
+    setDb(d=>({...d,entries:d.entries.map(e=>{if(last.ids.indexOf(e.id)>=0&&e.dep===last.ts){const {dep,...r}=e;return r;}return e;}),deposits:(d.deposits||[]).filter(x=>x.id!==last.id)}));
+    setDcf(null);say('Last deposit undone');
+  };
+  const saveDen=()=>{try{save('cash-denomination-'+day+'.png',drawDenom(agg,day));say('Saved to your device');}catch(e){say('Could not save the image');}};
   const all=db.srs.map(s=>({...s,bal:db.balances[s.id]||0}));
   const rows=all.filter(s=>(showAll||s.bal!==0)&&(s.name+' '+s.sid).toLowerCase().includes(q.toLowerCase())).sort((a,b)=>(Math.abs(b.bal)-Math.abs(a.bal))||a.name.localeCompare(b.name));
   const sh=all.filter(s=>s.bal<0).length,ex=all.filter(s=>s.bal>0).length,ok=all.length-sh-ex;
@@ -363,13 +429,34 @@ function Dashboard({db,setDb,say,setModal,goto}){
       </div>
       <div className="grid gap-3 grid-cols-2 lg:grid-cols-5">
         <div><div className="lbl">System COD</div><div className="num text-xl font-bold">{inr(tSys)}</div></div>
-        <div><div className="lbl">Cash collected</div><div className="num text-xl font-bold">{inr(tCash)}</div></div>
+        <div><div className="lbl">Cash collected</div>
+          <button type="button" className="num text-xl font-bold" style={{textAlign:'left',textDecoration:'underline dotted',textUnderlineOffset:4,cursor:'pointer',background:'none',border:'none',padding:0,color:'inherit'}} onClick={()=>setShowDen(true)} aria-label="Show denomination of cash collected">{inr(tCash)}</button>
+          <div className="mt-1"><button type="button" className={'btn btn-sm '+(dcf==='dep'?'btn-dc':'')} disabled={!tCash} style={!tCash?{opacity:.5}:null} onClick={deposit}>{dcf==='dep'?'Tap again to confirm':'Bank Deposit'}</button></div>
+          {deps[0]&&<div className="mt-1"><div className="mut text-xs">Last deposit {clock(deps[0].ts)} · {inr(deps[0].amount)}</div><button type="button" className={'btn btn-sm mt-1 '+(dcf==='undo'?'btn-dc':'')} onClick={undoDeposit}>{dcf==='undo'?'Tap again to undo':'Undo deposit'}</button></div>}
+        </div>
         <div><div className="lbl" style={{color:'var(--down)'}}>Shortage</div><div className="num text-xl font-bold" style={{color:tShort?'var(--down)':'var(--muted)'}}>▼ {inr(tShort)}</div></div>
         <div><div className="lbl" style={{color:'var(--up)'}}>Excess</div><div className="num text-xl font-bold" style={{color:tEx?'var(--up)':'var(--muted)'}}>▲ {inr(tEx)}</div></div>
         <div className="col-span-2 lg:col-span-1"><div className="lbl">Net difference</div><div className="mt-1"><Ticker v={tNet}/></div></div>
       </div>
       <div className="mut text-xs">Shows only the selected day and starts fresh every morning. Slips are kept for 48 hours, so you can look back up to yesterday.</div>
     </div>
+    {showDen&&<Modal title="Cash collected" onClose={()=>{setShowDen(false);setDcf(null);}}>
+      <div className="mut text-sm mb-3">{niceDate(day)}</div>
+      {tCash>0?<>
+        {DENOMS.filter(d=>agg.notes[d]).map(d=><div className="flex justify-between py-1" key={d}><span>₹{d} × {agg.notes[d]}</span><span className="num">{inr(d*agg.notes[d])}</span></div>)}
+        {agg.coins>0&&<div className="flex justify-between py-1"><span>Coins</span><span className="num">{inr(agg.coins)}</span></div>}
+        <div className="flex justify-between pt-2 mt-1 font-bold" style={{borderTop:'1px solid var(--line)'}}><span>Total</span><span className="num">{inr(agg.total)}</span></div>
+      </>:<p className="mut text-center py-4">No cash collected right now.{deps.length>0?' Everything so far has been deposited.':''}</p>}
+      {deps.length>0&&<div className="mt-4 pt-3" style={{borderTop:'1px solid var(--line)'}}>
+        <div className="lbl mb-1">Bank deposits · {niceDate(day)}</div>
+        {deps.map(x=><div className="flex justify-between py-0.5 text-sm" key={x.id}><span className="mut">{clock(x.ts)}</span><span className="num">{inr(x.amount)}</span></div>)}
+        <button className={'btn btn-sm w-full mt-2 '+(dcf==='undo'?'btn-dc':'btn-d')} onClick={undoDeposit}>{dcf==='undo'?'Tap again to undo the last deposit':'Undo last deposit'}</button>
+      </div>}
+      {tCash>0&&<div className="flex gap-2 mt-4">
+        <a className="btn flex-1" style={{color:'#17A34A'}} href={waLink('',denomText(agg,day))} target="_blank" rel="noopener noreferrer"><Ic n="MessageCircle" size={18}/>WhatsApp</a>
+        <button className="btn btn-p flex-1" onClick={saveDen}><Ic n="Download" size={18}/>Save</button>
+      </div>}
+    </Modal>}
     {rep.length>0&&<div className="flex flex-col gap-2">
       <div className="flex items-center justify-between gap-3"><div className="h text-base">Scan Tally <span className="mut text-sm">({rep.length})</span></div><button className="btn btn-sm" onClick={()=>goto('tally')}>{rep.length>5?'View all':'Open'}</button></div>
       <div className="card wl">
@@ -764,7 +851,7 @@ function BackupModal({db,setDb,say,onClose}){
     <input ref={fileRef} type="file" accept=".json,application/json" onChange={onFile} className="mt-2 text-sm" aria-label="Choose backup file"/>
     <button className={'btn w-full mt-3 '+(armed?'btn-dc':'btn-p')} disabled={!txt.trim()} style={!txt.trim()?{opacity:.5}:null} onClick={restore}><Ic n="Upload" size={18}/>{armed?'Tap again to replace all current data':'Restore from backup'}</button>
     <div className="mt-5 pt-4" style={{borderTop:'1px solid var(--line)'}}>
-      <button className={'btn btn-sm w-full '+(wipe?'btn-dc':'btn-d')} onClick={()=>{if(!wipe){setWipe(true);setTimeout(()=>setWipe(false),3500);return;}snapSave(db);setDb({srs:[],balances:{},entries:[],reports:[],enq:[],bagOut:[]});say('All data erased. You can undo from Backup.');onClose();}}><Ic n="Trash2" size={18}/>{wipe?'Tap again to erase everything':'Erase all data on this device'}</button>
+      <button className={'btn btn-sm w-full '+(wipe?'btn-dc':'btn-d')} onClick={()=>{if(!wipe){setWipe(true);setTimeout(()=>setWipe(false),3500);return;}snapSave(db);setDb({srs:[],balances:{},entries:[],reports:[],enq:[],bagOut:[],deposits:[]});say('All data erased. You can undo from Backup.');onClose();}}><Ic n="Trash2" size={18}/>{wipe?'Tap again to erase everything':'Erase all data on this device'}</button>
     </div>
   </Modal>;
 }

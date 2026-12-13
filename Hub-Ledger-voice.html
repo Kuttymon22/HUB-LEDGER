@@ -382,13 +382,12 @@ const sinr=n=>(n<0?'−':'')+inr(Math.abs(n));
 const clock=ts=>new Date(ts).toLocaleTimeString('en-IN',{hour:'numeric',minute:'2-digit'});
 function denomText(a,day){
   let t='*Cash Denomination*\n'+niceDate(day)+' · '+clock(Date.now())+'\n\n';
-  DENOMS.forEach(d=>{if(a.notes[d])t+='₹'+d+' × '+a.notes[d]+' = '+sinr(d*a.notes[d])+'\n';});
-  if(a.coins)t+='Coins = '+sinr(a.coins)+'\n';
-  if(a.adj)t+='Adjustment = '+sinr(a.adj)+'\n';
+  DENOMS.forEach(d=>{if(a.notes[d]>0)t+='₹'+d+' × '+a.notes[d]+' = '+inr(d*a.notes[d])+'\n';});
+  if(a.coins>0)t+='Coins = '+inr(a.coins)+'\n';
   return t+'\n*Total = '+inr(a.total)+'*';
 }
 function drawDenom(a,day){
-  const rows=DENOMS.map(d=>['₹'+d+' notes',a.notes[d],d*a.notes[d]]);rows.push(['Coins (₹5/₹2/₹1)',null,a.coins]);if(a.adj)rows.push(['Adjustment (change returned)',null,a.adj]);
+  const rows=DENOMS.map(d=>{const n=Math.max(0,a.notes[d]);return ['₹'+d+' notes',n,d*n];});rows.push(['Coins (₹5/₹2/₹1)',null,Math.max(0,a.coins)]);
   const W=760,y1=274,yEnd=y1+rows.length*46+12,H=yEnd+150;
   const c=document.createElement('canvas');c.width=W;c.height=H;const x=c.getContext('2d');
   const F='Inter, system-ui, -apple-system, "Segoe UI", Roboto, Arial, sans-serif';
@@ -542,9 +541,8 @@ function Dashboard({db,setDb,say,setModal,goto}){
     {showDen&&<Modal title="Cash collected" onClose={()=>{setShowDen(false);setDcf(null);}}>
       <div className="mut text-sm mb-3">{niceDate(day)}</div>
       {tCash>0?<>
-        {DENOMS.filter(d=>agg.notes[d]).map(d=><div className="flex justify-between py-1" key={d} style={agg.notes[d]<0?{color:'var(--down)'}:null}><span>₹{d} × {agg.notes[d]}</span><span className="num">{sinr(d*agg.notes[d])}</span></div>)}
-        {agg.coins!==0&&<div className="flex justify-between py-1" style={agg.coins<0?{color:'var(--down)'}:null}><span>Coins</span><span className="num">{sinr(agg.coins)}</span></div>}
-        {agg.adj!==0&&<div className="flex justify-between py-1" style={{color:'var(--down)'}}><span>Adjustment (change returned)</span><span className="num">{sinr(agg.adj)}</span></div>}
+        {DENOMS.filter(d=>agg.notes[d]>0).map(d=><div className="flex justify-between py-1" key={d}><span>₹{d} × {agg.notes[d]}</span><span className="num">{inr(d*agg.notes[d])}</span></div>)}
+        {agg.coins>0&&<div className="flex justify-between py-1"><span>Coins</span><span className="num">{inr(agg.coins)}</span></div>}
         <div className="flex justify-between pt-2 mt-1 font-bold" style={{borderTop:'1px solid var(--line)'}}><span>Total</span><span className="num">{inr(agg.total)}</span></div>
       </>:<p className="mut text-center py-4">No cash collected right now.{deps.length>0?' Everything so far has been deposited.':''}</p>}
       {deps.length>0&&<div className="mt-4 pt-3" style={{borderTop:'1px solid var(--line)'}}>
@@ -804,6 +802,13 @@ function History({db,setDb,say,setModal,goto}){
             {e.coins>0&&<div className="flex justify-between py-0.5"><span>Coins</span><span className="num">{inr(e.coins)}</span></div>}
             {!DENOMS.some(d=>e.notes[d])&&!e.coins&&<div className="mut">No cash counted</div>}
           </div>
+          {e.change>0&&<div className="rounded-xl p-3 text-sm" style={{background:'var(--surface2)'}}>
+            <div className="lbl mb-1">Change returned to SR</div>
+            {CHG_DENOMS.filter(d=>e.chgNotes&&e.chgNotes[d]).map(d=><div className="flex justify-between py-0.5" key={'c'+d}><span>₹{d} × {e.chgNotes[d]}</span><span className="num">{inr(d*e.chgNotes[d])}</span></div>)}
+            {e.chgCoins>0&&<div className="flex justify-between py-0.5"><span>Coins</span><span className="num">{inr(e.chgCoins)}</span></div>}
+            <div className="flex justify-between pt-1 mt-1 font-semibold" style={{borderTop:'1px solid var(--line)'}}><span>Total returned</span><span className="num">− {inr(e.change)}</span></div>
+          </div>}
+          {e.change>0&&<div className="row" style={{padding:'2px 0'}}><span className="mut">Cash received</span><span className="num font-semibold">{inr(e.gross||(e.physical+e.change))}</span></div>}
           <div className="row" style={{padding:'2px 0'}}><span className="mut">Physical cash</span><span className="num font-semibold">{inr(e.physical)}</span></div>
           <div className="row" style={{padding:'2px 0'}}><span className="mut">System COD</span><span className="num font-semibold">{inr(e.system)}</span></div>
           {e.pending!==0&&<div className="row" style={{padding:'2px 0'}}><span className="mut">Pending {e.pending>0?'shortage':'excess'} included</span><span className="num font-semibold">{e.pending>0?'+':'−'} {inr(e.pending)}</span></div>}

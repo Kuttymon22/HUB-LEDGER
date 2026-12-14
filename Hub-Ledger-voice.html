@@ -284,6 +284,7 @@ function NavIc({k,size=22}){
   return <svg className="gi" width={size} height={size} viewBox="0 0 24 24" aria-hidden="true" focusable="false">{defs}<g filter={'url(#sh'+u+')'}>{body}</g></svg>;
 }
 
+const UNDO_MS=3*3600e3;
 const DENOMS=[500,200,100,50,20,10];
 const KEY='xb_hub_ledger_v1';
 const IDLE_MS=30*60*1000;
@@ -339,7 +340,7 @@ function normDLog(a){
 }
 function normDb(d){
   d=d||{};
-  return {srs:d.srs||[],balances:d.balances||{},entries:keep(d.entries,d),dispute:num(d.dispute),disputeLog:normDLog(d.disputeLog),zeroAt:normZero(d.zeroAt),reports:d.reports||[],enq:d.enq||[],bagOut:normBag(d.bagOut),deposits:normDep(d.deposits)};
+  return {srs:d.srs||[],balances:d.balances||{},entries:keep(d.entries,d),dispute:num(d.dispute),disputeLog:normDLog(d.disputeLog),lock:/^\d{10}$/.test(String(d.lock==null?'':d.lock))?String(d.lock):'',zeroAt:normZero(d.zeroAt),reports:d.reports||[],enq:d.enq||[],bagOut:normBag(d.bagOut),deposits:normDep(d.deposits)};
 }
 function snapSave(db){try{localStorage.setItem(KEY+':snap',JSON.stringify({ts:Date.now(),db:db}));}catch(e){}}
 function snapGet(){try{const j=JSON.parse(localStorage.getItem(KEY+':snap'));return j&&j.db?j:null;}catch(e){return null;}}
@@ -610,7 +611,7 @@ function DepositAnim({amount,onClose}){
     <div className="mut text-xs mt-2">Tap anywhere to close</div>
   </div></div>;
 }
-function Dashboard({db,setDb,say,setModal,goto}){
+function Dashboard({db,setDb,say,setModal,goto,gate}){
   const [q,setQ]=useState('');
   const [showAll,setShowAll]=useState(false);
   const [pick,setPick]=useState('');
@@ -631,7 +632,8 @@ function Dashboard({db,setDb,say,setModal,goto}){
   const tNet=tEx-tShort;
   const agg=aggCash(live);
   const deps=(db.deposits||[]).filter(x=>x.date===day).sort((a,b)=>b.ts-a.ts);
-  const canUndo=!!deps[0]&&!(db.entries||[]).some(e=>e.ts>deps[0].ts)&&(db.deposits||[]).every(x=>x.ts<=deps[0].ts);
+  const undoOpen=!!deps[0]&&Date.now()-deps[0].ts<UNDO_MS;
+  const canUndo=undoOpen&&!(db.entries||[]).some(e=>e.ts>deps[0].ts)&&(db.deposits||[]).every(x=>x.ts<=deps[0].ts);
   const closeDen=()=>{setShowDen(false);setDcf(null);setDc({});setDcoin('');};
   const counted=DENOMS.reduce((a,d)=>a+d*num(dc[d]),0)+num(dcoin);
   const deposit=()=>{
@@ -644,7 +646,7 @@ function Dashboard({db,setDb,say,setModal,goto}){
   };
   const undoDeposit=()=>{
     const last=deps[0];if(!last)return;
-    if(!canUndo){say('Undo is not available after a new entry');return;}
+    if(!canUndo){say(undoOpen?'Undo is not available after a new entry':'Undo time is over');return;}
     if(dcf!=='undo'){setDcf('undo');return;}
     setDb(d=>({...d,dispute:Math.max(0,num(d.dispute)-snum(last.dd)),entries:d.entries.map(e=>{if(last.ids.indexOf(e.id)>=0&&e.dep===last.ts){const {dep,...r}=e;return r;}return e;}),deposits:(d.deposits||[]).filter(x=>x.id!==last.id)}));
     setDcf(null);say('Last deposit undone');
@@ -686,12 +688,12 @@ function Dashboard({db,setDb,say,setModal,goto}){
       <div className="grid gap-3 grid-cols-2 lg:grid-cols-5">
         <div><div className="lbl">System COD</div><div className="num text-xl font-bold">{inr(tSys)}</div></div>
         <div><div className="lbl">Cash collected</div>
-          <button type="button" className="num text-xl font-bold" style={{textAlign:'left',textDecoration:'underline dotted',textUnderlineOffset:4,cursor:'pointer',background:'none',border:'none',padding:0,color:'inherit'}} onClick={()=>setShowDen(true)} aria-label="Show denomination of cash collected">{inr(tCash)}</button>
+          <button type="button" className="num text-xl font-bold" style={{textAlign:'left',textDecoration:'underline dotted',textUnderlineOffset:4,cursor:'pointer',background:'none',border:'none',padding:0,color:'inherit'}} onClick={()=>gate(()=>setShowDen(true))} aria-label="Show denomination of cash collected">{inr(tCash)}</button>
           <div className="mut text-xs mt-1">Tap to count and deposit</div>
         </div>
         <div><div className="lbl" style={{color:'var(--down)'}}>Total Shortage</div><div className="num text-xl font-bold" style={{color:sumShort?'var(--down)':'var(--muted)'}}>▼ {inr(sumShort)}</div><div className="mut text-xs mt-1">{sh} SR{sh===1?'':'s'}</div></div>
         <div><div className="lbl" style={{color:'var(--up)'}}>Total Excess</div><div className="num text-xl font-bold" style={{color:sumEx?'var(--up)':'var(--muted)'}}>▲ {inr(sumEx)}</div><div className="mut text-xs mt-1">{ex} SR{ex===1?'':'s'}</div></div>
-        <div className="col-span-2 lg:col-span-1"><div className="lbl">Dispute amount</div><div className="num text-xl font-bold">{inr(dBase)}</div><div className="mut text-xs mt-1">Changes with cash count at Bank Deposit</div><button type="button" className="btn btn-sm mt-2" onClick={()=>{setDv(dBase?String(dBase):'');setShowDisp(true);}}><Ic n="Pencil" size={16}/>Set / Edit</button></div>
+        <div className="col-span-2 lg:col-span-1"><div className="lbl">Dispute amount</div><div className="num text-xl font-bold">{inr(dBase)}</div><div className="mut text-xs mt-1">Changes with cash count at Bank Deposit</div><button type="button" className="btn btn-sm mt-2" onClick={()=>gate(()=>{setDv(dBase?String(dBase):'');setShowDisp(true);})}><Ic n="Pencil" size={16}/>Set / Edit</button></div>
       </div>
       <div style={{borderTop:'1px solid var(--line)',paddingTop:12}}>
         <div className="flex items-center justify-between gap-2 mb-1"><div className="lbl">Dispute · last 14 days</div><button type="button" className="btn btn-sm" onClick={()=>setShowTrend(true)}>Expand</button></div>
@@ -732,7 +734,7 @@ function Dashboard({db,setDb,say,setModal,goto}){
       {deps.length>0&&<div className="mt-4 pt-3" style={{borderTop:'1px solid var(--line)'}}>
         <div className="lbl mb-1">Bank deposits · {niceDate(day)}</div>
         {deps.map(x=><div className="flex justify-between py-0.5 text-sm" key={x.id}><span className="mut">{clock(x.ts)}</span><span className="num">{inr(x.amount)}{x.dd?<span className="mut"> · dispute {x.dd<0?'−':'+'}{inr(Math.abs(x.dd))}</span>:null}</span></div>)}
-        {canUndo?<button className={'btn-glass sm mt-2 '+(dcf==='undo'?'danger':'quiet')} style={{width:'100%'}} onClick={undoDeposit}>{dcf==='undo'?'Tap again to undo the last deposit':'Undo deposit'}</button>:<div className="mut text-xs mt-2">Undo is not available because a new entry was added after this deposit.</div>}
+        {canUndo?<button className={'btn-glass sm mt-2 '+(dcf==='undo'?'danger':'quiet')} style={{width:'100%'}} onClick={undoDeposit}>{dcf==='undo'?'Tap again to undo the last deposit':'Undo deposit'}</button>:<div className="mut text-xs mt-2">{undoOpen?'Undo is not available because a new entry was added after this deposit.':'Undo time is over (3 hours after the deposit).'}</div>}
       </div>}
       {tCash>0&&<button className="btn btn-p w-full mt-4" onClick={shareDen}><Ic n="Share2" size={18}/>Share (PNG)</button>}
     </Modal>}
@@ -810,7 +812,9 @@ function parseBulk(text){
   });
   return out;
 }
-function SRMaster({db,setDb,say}){
+function SRMaster({db,setDb,say,setModal}){
+  const taps=useRef({n:0,t:0});
+  const tap=()=>{const now=Date.now(),x=taps.current;x.n=now-x.t<3000?x.n+1:1;x.t=now;if(x.n>=5){x.n=0;setModal({type:'adm'});}};
   const [bulk,setBulk]=useState('');
   const [f,setF]=useState({idn:'',phone:''});
   const [edit,setEdit]=useState(null);
@@ -859,6 +863,7 @@ function SRMaster({db,setDb,say}){
         </div>
       </div>)}
     </div>}
+    <div className="text-center mut text-xs py-6" style={{userSelect:'none',WebkitUserSelect:'none',WebkitTapHighlightColor:'transparent',touchAction:'manipulation'}} onClick={tap}>© Hub Ledger</div>
   </div>;
 }
 
@@ -1155,8 +1160,8 @@ function Tally({db,setDb,say,mode,goto}){
 }
 
 /* ---------- Backup / Restore ---------- */
-function BackupModal({db,setDb,say,onClose}){
-  const json=useMemo(()=>JSON.stringify({app:'hub-ledger',version:1,exportedAt:new Date().toISOString(),...db},null,2),[db]);
+function BackupModal({db,setDb,say,gate,onClose}){
+  const json=useMemo(()=>{const {lock,...pub}=db;return JSON.stringify({app:'hub-ledger',version:1,exportedAt:new Date().toISOString(),...pub},null,2);},[db]);
   const [txt,setTxt]=useState('');
   const [armed,setArmed]=useState(false);
   const [wipe,setWipe]=useState(false);
@@ -1167,7 +1172,7 @@ function BackupModal({db,setDb,say,onClose}){
     let d;try{d=JSON.parse(txt);}catch(e){say('That is not valid backup JSON');return;}
     if(!d||!Array.isArray(d.srs)){say('Backup is missing the SR list');return;}
     if(!armed){setArmed(true);return;}
-    snapSave(db);setDb(normDb({...d,srs:d.srs,dispute:d.dispute===undefined?db.dispute:d.dispute,disputeLog:d.disputeLog===undefined?db.disputeLog:d.disputeLog}));
+    snapSave(db);setDb(normDb({...d,srs:d.srs,lock:db.lock,dispute:d.dispute===undefined?db.dispute:d.dispute,disputeLog:d.disputeLog===undefined?db.disputeLog:d.disputeLog}));
     say('Backup restored');onClose();
   };
   return <Modal title="Backup & restore" onClose={onClose}>
@@ -1180,15 +1185,53 @@ function BackupModal({db,setDb,say,onClose}){
     </div>
     {snap&&<div className="mb-4 p-3" style={{border:'1px solid var(--line)',borderRadius:10}}>
       <div className="text-sm mb-2">Safety copy from {new Date(snap.ts).toLocaleString('en-GB')} (taken just before the last restore or erase).</div>
-      <button className="btn btn-sm w-full" onClick={()=>{setDb(normDb(snap.db));say('Previous data brought back');onClose();}}><Ic n="History" size={18}/>Undo last restore / erase</button>
+      <button className="btn btn-sm w-full" onClick={()=>gate(()=>{setDb(normDb({...snap.db,lock:db.lock}));say('Previous data brought back');onClose();})}><Ic n="History" size={18}/>Undo last restore / erase</button>
     </div>}
     <div className="lbl mb-2">Restore</div>
     <textarea className="inp" value={txt} onChange={e=>{setTxt(e.target.value);setArmed(false);}} placeholder="Paste backup text here" style={{minHeight:90,fontSize:12}} aria-label="Paste backup JSON"/>
     <input ref={fileRef} type="file" accept=".json,application/json" onChange={onFile} className="mt-2 text-sm" aria-label="Choose backup file"/>
-    <button className={'btn w-full mt-3 '+(armed?'btn-dc':'btn-p')} disabled={!txt.trim()} style={!txt.trim()?{opacity:.5}:null} onClick={restore}><Ic n="Upload" size={18}/>{armed?'Tap again to replace all current data':'Restore from backup'}</button>
+    <button className={'btn w-full mt-3 '+(armed?'btn-dc':'btn-p')} disabled={!txt.trim()} style={!txt.trim()?{opacity:.5}:null} onClick={()=>gate(restore)}><Ic n="Upload" size={18}/>{armed?'Tap again to replace all current data':'Restore from backup'}</button>
     <div className="mt-5 pt-4" style={{borderTop:'1px solid var(--line)'}}>
-      <button className={'btn btn-sm w-full '+(wipe?'btn-dc':'btn-d')} onClick={()=>{if(!wipe){setWipe(true);setTimeout(()=>setWipe(false),3500);return;}snapSave(db);setDb({srs:[],balances:{},entries:[],reports:[],enq:[],bagOut:[],deposits:[],dispute:db.dispute,disputeLog:db.disputeLog,zeroAt:{}});say('All data erased. You can undo from Backup.');onClose();}}><Ic n="Trash2" size={18}/>{wipe?'Tap again to erase everything':'Erase all data on this device'}</button>
+      <button className={'btn btn-sm w-full '+(wipe?'btn-dc':'btn-d')} onClick={()=>gate(()=>{if(!wipe){setWipe(true);setTimeout(()=>setWipe(false),3500);return;}snapSave(db);setDb({srs:[],balances:{},entries:[],reports:[],enq:[],bagOut:[],deposits:[],dispute:db.dispute,disputeLog:db.disputeLog,lock:db.lock,zeroAt:{}});say('All data erased. You can undo from Backup.');onClose();})}><Ic n="Trash2" size={18}/>{wipe?'Tap again to erase everything':'Erase all data on this device'}</button>
     </div>
+  </Modal>;
+}
+function PwModal({lock,onOk,onClose,setLock,att}){
+  const [a,setA]=useState('');
+  const [b,setB]=useState('');
+  const [err,setErr]=useState('');
+  const first=!lock;
+  const dig=v=>v.replace(/\D/g,'').slice(0,10);
+  const submit=e=>{
+    if(e)e.preventDefault();
+    if(first){
+      if(!/^\d{10}$/.test(a)){setErr('Enter exactly 10 digits');return;}
+      if(a!==b){setErr('The two numbers do not match');return;}
+      setLock(a);onOk();return;
+    }
+    const now=Date.now(),t=att.current;
+    if(t.until>now){setErr('Too many wrong tries. Wait '+Math.ceil((t.until-now)/1000)+' seconds.');return;}
+    if(a===lock){att.current={n:0,until:0};onOk();return;}
+    const n=t.n+1;att.current={n:n>=5?0:n,until:n>=5?now+30000:0};
+    setErr(n>=5?'Too many wrong tries. Wait 30 seconds.':'Wrong password');setA('');
+  };
+  return <Modal title={first?'Set password':'Enter password'} onClose={onClose}>
+    <form onSubmit={submit}>
+      <p className="mut text-sm mb-3">{first?'Choose a 10-digit password. It will be asked before opening Cash collected, editing the Dispute amount, and restoring or erasing data.':'This section is protected.'}</p>
+      <input className="inp num" type="password" inputMode="numeric" autoComplete="off" autoFocus maxLength={10} placeholder={first?'New 10-digit password':'Password'} value={a} onChange={e=>{setA(dig(e.target.value));setErr('');}} aria-label={first?'New password':'Password'}/>
+      {first&&<input className="inp num mt-2" type="password" inputMode="numeric" autoComplete="off" maxLength={10} placeholder="Type it again" value={b} onChange={e=>{setB(dig(e.target.value));setErr('');}} aria-label="Confirm password"/>}
+      {err&&<div className="text-sm mt-2" role="alert" style={{color:'var(--down)'}}>{err}</div>}
+      <button type="submit" className="btn btn-p w-full mt-4">{first?'Set password':'Unlock'}</button>
+    </form>
+  </Modal>;
+}
+function AdmModal({lock,setLock,say,onClose}){
+  const [v,setV]=useState('');
+  return <Modal title="Reset password" onClose={onClose}>
+    <div className="lbl mb-1">Current password</div>
+    <div className="num text-xl font-bold mb-4" aria-label="Current password">{lock||'Not set yet'}</div>
+    <Field label="New password (10 digits)"><input className="inp num" inputMode="numeric" autoComplete="off" maxLength={10} placeholder="New password" value={v} onChange={e=>setV(e.target.value.replace(/\D/g,'').slice(0,10))} aria-label="New password"/></Field>
+    <button className="btn btn-p w-full mt-4" disabled={v.length!==10} style={v.length!==10?{opacity:.5}:null} onClick={()=>{setLock(v);say('Password changed');onClose();}}>Save new password</button>
   </Modal>;
 }
 function ImgModal({src,name,onClose}){
@@ -1331,7 +1374,7 @@ const TABS=[['dash','Dashboard','LayoutDashboard'],['sr','SR Master','Users','SR
 function Main({init,user,sync,onLogout}){
   const [db,setDb]=useState(()=>normDb(init));
   const [st,setSt]=useState(sync.state);
-  useEffect(()=>{sync.onStatus=setSt;sync.onRemote=d=>setDb(cur=>normDb({...d,dispute:d.dispute===undefined?cur.dispute:d.dispute,disputeLog:d.disputeLog===undefined?cur.disputeLog:d.disputeLog}));setSt(sync.state);return()=>{sync.onStatus=()=>{};sync.onRemote=null;};},[]);
+  useEffect(()=>{sync.onStatus=setSt;sync.onRemote=d=>setDb(cur=>normDb({...d,lock:d.lock?d.lock:cur.lock,dispute:d.dispute===undefined?cur.dispute:d.dispute,disputeLog:d.disputeLog===undefined?cur.disputeLog:d.disputeLog}));setSt(sync.state);return()=>{sync.onStatus=()=>{};sync.onRemote=null;};},[]);
   const [tab,setTab]=useState('dash');
   const [modal,setModal]=useState(null);
   const [toast,setToast]=useState(null);
@@ -1339,6 +1382,11 @@ function Main({init,user,sync,onLogout}){
   const ios=useMemo(isIOS,[]);
   const mode=w>=1024?'desktop':ios?'ios':'android';
   useEffect(()=>{sync.push(db);},[db]);
+  const unl=useRef(0);
+  const att=useRef({n:0,until:0});
+  const [pwq,setPwq]=useState(null);
+  const gate=useCallback(fn=>{if(Date.now()<unl.current){unl.current=Date.now()+300000;fn();return;}setPwq({fn});},[]);
+  const setLock=useCallback(v=>setDb(d=>({...d,lock:v})),[]);
   const pdisp=useRef(null);
   useEffect(()=>{const cur=num(db.dispute),prev=pdisp.current;pdisp.current=cur;if(prev===null||prev===cur)return;
     const day=todayStr();setDb(d=>{const L=(d.disputeLog||[]).filter(x=>x.date!==day);L.push({date:day,amt:num(d.dispute)});return {...d,disputeLog:normDLog(L)};});},[db.dispute]);
@@ -1368,7 +1416,7 @@ function Main({init,user,sync,onLogout}){
     }catch(e){say('Could not unlock. Try again.');}
   };
   const title=(TABS.find(t=>t[0]===tab)||TABS[0])[1];
-  const common={db,setDb,say,setModal,mode,goto};
+  const common={db,setDb,say,setModal,mode,goto,gate};
   const page=tab==='dash'?<Dashboard {...common}/>:tab==='sr'?<SRMaster {...common}/>:tab==='cash'?<Counter {...common}/>:tab==='hist'?<History {...common}/>:tab==='enq'?<Enquiries {...common}/>:tab==='bag'?<BagOut {...common}/>:<Tally {...common}/>;
   const backupBtn0=<button className="btn btn-sm" onClick={()=>setModal({type:'backup'})} aria-label="Backup and restore"><Ic n="Archive" size={18}/><span className={mode==='desktop'?'':'hidden sm:inline'}>Backup</span></button>;
   const stTxt={saved:'\u2713 Drive',saving:'Saving\u2026',offline:'Offline',reauth:'Reconnect'}[st]||'';
@@ -1395,7 +1443,9 @@ function Main({init,user,sync,onLogout}){
       {TABS.map(([k,l,i,sh])=><button key={k} className={'nav-i '+(tab===k?'on':'')} onClick={()=>goto(k)} aria-current={tab===k?'page':undefined}><span className="ic"><NavIc k={k} size={mode==='ios'?25:23}/></span><span className="lb">{sh||l}</span></button>)}
     </nav>}
     {modal&&modal.type==='settle'&&<SettleModal sr={modal.sr} db={db} setDb={setDb} say={say} onClose={()=>setModal(null)}/>}
-    {modal&&modal.type==='backup'&&<BackupModal db={db} setDb={setDb} say={say} onClose={()=>setModal(null)}/>}
+    {modal&&modal.type==='backup'&&<BackupModal db={db} setDb={setDb} say={say} gate={gate} onClose={()=>setModal(null)}/>}
+    {modal&&modal.type==='adm'&&<AdmModal lock={db.lock} setLock={setLock} say={say} onClose={()=>setModal(null)}/>}
+    {pwq&&<PwModal lock={db.lock} setLock={setLock} att={att} onClose={()=>setPwq(null)} onOk={()=>{unl.current=Date.now()+300000;const f=pwq.fn;setPwq(null);f();}}/>}
     {modal&&modal.type==='img'&&<ImgModal src={modal.src} name={modal.name} onClose={()=>setModal(null)}/>}
     {locked&&<div role="dialog" aria-modal="true" aria-label="Locked" style={{position:'fixed',inset:0,zIndex:200,background:'var(--bg)',display:'flex',alignItems:'center',justifyContent:'center',padding:24}}>
       <div className="card" style={{maxWidth:340,width:'100%',textAlign:'center'}}>

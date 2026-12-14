@@ -298,7 +298,7 @@ const num=v=>{const n=parseInt(String(v==null?'':v).replace(/\D/g,''),10);return
 const niceDate=s=>{try{return new Date(s+'T00:00:00').toLocaleDateString('en-GB',{day:'2-digit',month:'short',year:'numeric'});}catch(e){return s;}};
 const isIOS=()=>/iPad|iPhone|iPod/.test(navigator.userAgent)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1);
 const waLink=(phone,text)=>{const d=(phone||'').replace(/\D/g,'');const p=d.length===10?'91'+d:d;return 'https://wa.me/'+p+'?text='+encodeURIComponent(text);};
-const keep=(a,db)=>{const now=Date.now();return (a||[]).filter(e=>{if(now-e.ts<H48)return true;if(!db||!e.srId)return false;if(!(db.srs||[]).some(x=>x.id===e.srId))return false;if((db.balances||{})[e.srId])return true;const z=(db.zeroAt||{})[e.srId];return !!z&&now-z<H48;});};
+const keep=(a,db)=>{const now=Date.now();return (a||[]).filter(e=>{if(now-e.ts<H48)return true;if(!e.dep&&num(e.physical)>0)return true;if(!db||!e.srId)return false;if(!(db.srs||[]).some(x=>x.id===e.srId))return false;if((db.balances||{})[e.srId])return true;const z=(db.zeroAt||{})[e.srId];return !!z&&now-z<H48;});};
 
 function normDep(a){
   if(!Array.isArray(a))return [];
@@ -307,7 +307,7 @@ function normDep(a){
     if(!x||typeof x!=='object')return;
     const notes={};DENOMS.forEach(d=>{notes[d]=snum(x.notes&&x.notes[d]);});
     const ts=Number(x.ts);
-    out.push({id:String(x.id||uid()).slice(0,40),ts:isNaN(ts)?Date.now():ts,date:/^\d{4}-\d{2}-\d{2}$/.test(x.date||'')?x.date:todayStr(),amount:snum(x.amount),notes,coins:snum(x.coins),adj:snum(x.adj),ids:Array.isArray(x.ids)?x.ids.slice(0,500).map(i=>String(i).slice(0,40)):[]});
+    out.push({id:String(x.id||uid()).slice(0,40),ts:isNaN(ts)?Date.now():ts,date:/^\d{4}-\d{2}-\d{2}$/.test(x.date||'')?x.date:todayStr(),amount:snum(x.amount),notes,coins:snum(x.coins),adj:snum(x.adj),dd:snum(x.dd),ids:Array.isArray(x.ids)?x.ids.slice(0,500).map(i=>String(i).slice(0,40)):[]});
   });
   return out.slice(0,500);
 }
@@ -332,9 +332,14 @@ function normBag(a){
   return out;
 }
 function normZero(o){const r={};if(o&&typeof o==='object')Object.keys(o).slice(0,2000).forEach(k=>{const v=Number(o[k]);if(v>0)r[String(k).slice(0,40)]=v;});return r;}
+function normDLog(a){
+  const m={};
+  if(Array.isArray(a))a.forEach(x=>{if(x&&/^\d{4}-\d{2}-\d{2}$/.test(x.date||''))m[x.date]=num(x.amt);});
+  return Object.keys(m).sort().slice(-3000).map(k=>({date:k,amt:m[k]}));
+}
 function normDb(d){
   d=d||{};
-  return {srs:d.srs||[],balances:d.balances||{},entries:keep(d.entries,d),dispute:num(d.dispute),zeroAt:normZero(d.zeroAt),reports:d.reports||[],enq:d.enq||[],bagOut:normBag(d.bagOut),deposits:normDep(d.deposits)};
+  return {srs:d.srs||[],balances:d.balances||{},entries:keep(d.entries,d),dispute:num(d.dispute),disputeLog:normDLog(d.disputeLog),zeroAt:normZero(d.zeroAt),reports:d.reports||[],enq:d.enq||[],bagOut:normBag(d.bagOut),deposits:normDep(d.deposits)};
 }
 function snapSave(db){try{localStorage.setItem(KEY+':snap',JSON.stringify({ts:Date.now(),db:db}));}catch(e){}}
 function snapGet(){try{const j=JSON.parse(localStorage.getItem(KEY+':snap'));return j&&j.db?j:null;}catch(e){return null;}}
@@ -402,8 +407,8 @@ function Ticker({v,big}){
   if(v<0)return <span className={cls+'down'}>▼ -{inr(v)}</span>;
   return <span className={cls+'flat'}>— ₹0</span>;
 }
-function Modal({title,onClose,children}){
-  return <div className="ov" onClick={onClose}><div className="sheet" onClick={e=>e.stopPropagation()}>
+function Modal({title,onClose,children,w}){
+  return <div className="ov" onClick={onClose}><div className="sheet" style={w?{maxWidth:w}:undefined} onClick={e=>e.stopPropagation()}>
     <div className="flex items-center justify-between mb-4"><h3 className="h text-lg">{title}</h3><button className="ib" onClick={onClose} aria-label="Close"><Ic n="X"/></button></div>
     {children}</div></div>;
 }
@@ -460,6 +465,88 @@ function drawDenom(a,day){
   });
   x.fillStyle='#111827';x.fillRect(48,yEnd,664,2);
   T('Total Cash Collected',48,yEnd+50,{s:24,w:700});T(R(a.total),712,yEnd+52,{s:30,w:700,a:'right'});
+  T('Generated '+new Date().toLocaleString('en-GB'),48,H-30,{s:16,c:'#9CA3AF'});
+  return c.toDataURL('image/png');
+}
+
+/* ---------- Dispute history chart ---------- */
+const dayMs=ds=>new Date(ds+'T00:00:00').getTime();
+function dispWindow(log,days,today){
+  const L=(log||[]).slice().sort((a,b)=>a.date<b.date?-1:1);
+  const t0=dayMs(today),from=t0-(days-1)*864e5;
+  const inW=L.filter(x=>dayMs(x.date)>=from);
+  const before=L.filter(x=>dayMs(x.date)<from).pop();
+  return {L,from,t0,inW,pts:(before?[{date:'',amt:before.amt,t:from}]:[]).concat(inW.map(x=>({date:x.date,amt:x.amt,t:dayMs(x.date)})))};
+}
+function chartGeom(w,pts,from,t0,W,H,pad){
+  if(!pts.length)return null;
+  let lo=Math.min(...pts.map(x=>x.amt)),hi=Math.max(...pts.map(x=>x.amt));
+  const flat=hi===lo;if(flat){hi+=1;lo=Math.max(0,lo-1);}
+  const span=Math.max(1,t0-from);
+  const X=t=>pad+(Math.min(Math.max(t,from),t0)-from)/span*(W-2*pad);
+  const Y=v=>H-pad-(v-lo)/(hi-lo)*(H-2*pad);
+  const xy=pts.map(x=>[X(x.t),Y(x.amt)]);
+  const last=pts[pts.length-1];
+  if(last.t<t0)xy.push([X(t0),Y(last.amt)]);
+  const up=pts.length>1&&pts[pts.length-1].amt>pts[pts.length-2].amt,dn=pts.length>1&&pts[pts.length-1].amt<pts[pts.length-2].amt;
+  return {xy,flat,v:last.amt,lo,hi,col:up?'#D32232':dn?'#16A34A':'#2563EB',X,Y};
+}
+function DispChart({win,h=110,big}){
+  const ref=useRef(null);
+  const [W,setW]=useState(320);
+  useEffect(()=>{const el=ref.current;if(!el)return;const f=()=>{const w=Math.round(el.getBoundingClientRect().width);if(w>60)setW(w);};f();let ro=null;if(window.ResizeObserver){ro=new ResizeObserver(f);ro.observe(el);}return()=>{if(ro)ro.disconnect();};},[]);
+  const H=h,g=chartGeom(0,win.pts,win.from,win.t0,W,H,big?18:14);
+  if(!g)return <div ref={ref} className="mut text-sm py-3 text-center">No dispute changes recorded yet.</div>;
+  const path=g.xy.map((q,i)=>(i?'L':'M')+q[0].toFixed(1)+' '+q[1].toFixed(1)).join(' ');
+  const area=path+' L'+g.xy[g.xy.length-1][0].toFixed(1)+' '+(H-4)+' L'+g.xy[0][0].toFixed(1)+' '+(H-4)+' Z';
+  const dots=win.pts.filter(x=>x.date);
+  return <div ref={ref} style={{width:'100%'}}><svg viewBox={'0 0 '+W+' '+H} width={W} height={H} role="img" aria-label="Dispute amount over time" style={{display:'block'}}>
+    <defs><linearGradient id="dgA" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stopColor={g.col} stopOpacity=".28"/><stop offset="1" stopColor={g.col} stopOpacity="0"/></linearGradient></defs>
+    {[0.25,0.5,0.75].map(f=><line key={f} x1="0" x2={W} y1={H*f} y2={H*f} stroke="currentColor" strokeOpacity=".08"/>)}
+    <path d={area} fill="url(#dgA)"/>
+    <path d={path} fill="none" stroke={g.col} strokeWidth="2" strokeLinejoin="round" strokeLinecap="round"/>
+    {dots.map((x,i)=><circle key={i} cx={g.X(x.t)} cy={g.Y(x.amt)} r="3" fill="#fff" stroke={g.col} strokeWidth="1.8"/>)}
+    {g.flat?<text x="4" y="11" fontSize="11" fill="currentColor" opacity=".65">{inr(g.v)}</text>:<><text x="4" y="11" fontSize="11" fill="currentColor" opacity=".65">{inr(g.hi)}</text><text x="4" y={H-4} fontSize="11" fill="currentColor" opacity=".65">{inr(g.lo)}</text></>}
+  </svg></div>;
+}
+function DispList({win,rows}){
+  const items=win.inW.slice().reverse().slice(0,rows||999);
+  if(!items.length)return null;
+  return <div className="text-sm mt-1">{items.map(x=>{const idx=win.L.findIndex(y=>y.date===x.date);const prev=idx>0?win.L[idx-1].amt:null;const d=prev==null?null:x.amt-prev;
+    return <div className="flex justify-between py-0.5" key={x.date}><span className="mut">{niceDate(x.date)}</span><span className="num">{inr(x.amt)}{d?<span style={{color:d>0?'var(--down)':'var(--up)',marginLeft:8}}>{d>0?'▲ +':'▼ −'}{inr(Math.abs(d))}</span>:null}</span></div>;})}</div>;
+}
+function DispModal({log,onClose}){
+  const [rg,setRg]=useState(30);
+  const win=dispWindow(log,rg,todayStr());
+  return <Modal title="Dispute history" onClose={onClose} w={rg>=365?860:rg>=30?580:480}>
+    <div className="seg mb-3">{[[14,'14 days'],[30,'1 month'],[365,'1 year']].map(([v,l])=><button key={v} className={rg===v?'on':''} onClick={()=>setRg(v)}>{l}</button>)}</div>
+    <DispChart win={win} h={rg>=365?200:150} big/>
+    <DispList win={win}/>
+    {!win.inW.length&&<div className="mut text-xs mt-2">Days when the dispute did not change are not listed.</div>}
+  </Modal>;
+}
+function drawSummary(o){
+  const W=760,H=o.pts&&o.pts.length?950:640;
+  const c=document.createElement('canvas');c.width=W;c.height=H;const x=c.getContext('2d');
+  const F='Inter, system-ui, -apple-system, "Segoe UI", Roboto, Arial, sans-serif';
+  const T=(s,px,py,q={})=>{x.font=(q.w||400)+' '+(q.s||22)+'px '+F;x.fillStyle=q.c||'#111827';x.textAlign=q.a||'left';x.fillText(String(s),px,py);};
+  const R=n=>(n<0?'−':'')+'₹'+Math.abs(n).toLocaleString('en-IN');
+  x.fillStyle='#fff';x.fillRect(0,0,W,H);
+  x.fillStyle='#111827';x.fillRect(0,0,W,116);x.fillStyle='#F5A100';x.fillRect(0,116,W,8);
+  T('HUB SUMMARY',48,58,{s:30,w:700,c:'#fff'});T('Xpressbees hub · '+niceDate(o.day),48,92,{s:18,c:'#F5A100'});
+  const rows=[['System COD',R(o.sys),'#111827'],['Cash collected',R(o.cash),'#111827'],['Total Shortage ('+o.shN+' SR'+(o.shN===1?'':'s')+')','▼ '+R(o.sh),'#D32232'],['Total Excess ('+o.exN+' SR'+(o.exN===1?'':'s')+')','▲ '+R(o.ex),'#16A34A'],['Dispute amount',R(o.disp),'#111827']];
+  rows.forEach((r,i)=>{const y=190+i*64;T(r[0],48,y,{s:22,c:'#6B7280'});T(r[1],712,y+2,{s:30,w:700,a:'right',c:r[2]});x.fillStyle='#E5E7EB';x.fillRect(48,y+22,664,1);});
+  let yb=190+5*64+8;
+  if(o.pts&&o.pts.length){
+    T('Dispute · last 14 days',48,yb+20,{s:20,w:600});
+    const gx=48,gy=yb+40,gw=664,gh=300,g=chartGeom(0,o.pts,o.from,o.t0,gw,gh,18);
+    x.fillStyle='#F9FAFB';x.fillRect(gx,gy,gw,gh);
+    x.strokeStyle='#E5E7EB';x.lineWidth=1;[0.25,0.5,0.75].forEach(f=>{x.beginPath();x.moveTo(gx,gy+gh*f);x.lineTo(gx+gw,gy+gh*f);x.stroke();});
+    x.beginPath();g.xy.forEach((q,i)=>{if(i)x.lineTo(gx+q[0],gy+q[1]);else x.moveTo(gx+q[0],gy+q[1]);});
+    x.lineWidth=4;x.strokeStyle=g.col;x.lineJoin='round';x.stroke();
+    o.pts.filter(p=>p.date).forEach(p=>{x.beginPath();x.arc(gx+g.X(p.t),gy+g.Y(p.amt),6,0,6.2832);x.fillStyle='#fff';x.fill();x.lineWidth=3;x.strokeStyle=g.col;x.stroke();});
+    if(g.flat)T(R(g.v),gx+8,gy+20,{s:15,c:'#6B7280'});else{T(R(g.hi),gx+8,gy+20,{s:15,c:'#6B7280'});T(R(g.lo),gx+8,gy+gh-8,{s:15,c:'#6B7280'});}
+  }
   T('Generated '+new Date().toLocaleString('en-GB'),48,H-30,{s:16,c:'#9CA3AF'});
   return c.toDataURL('image/png');
 }
@@ -533,13 +620,15 @@ function Dashboard({db,setDb,say,setModal,goto}){
   const [dc,setDc]=useState({});
   const [dcoin,setDcoin]=useState('');
   const [showDisp,setShowDisp]=useState(false);
+  const [showTrend,setShowTrend]=useState(false);
   const [dv,setDv]=useState('');
   const day=pick||todayStr();
   const de=(db.entries||[]).filter(e=>e.date===day);
-  const tSys=de.reduce((a,e)=>a+e.system,0),tCash=de.filter(e=>!e.dep).reduce((a,e)=>a+e.physical,0);
+  const carry=day===todayStr()?(db.entries||[]).filter(e=>!e.dep&&e.date<day&&num(e.physical)>0):[];
+  const live=de.filter(e=>!e.dep).concat(carry);
+  const tSys=de.reduce((a,e)=>a+e.system,0),tCash=live.reduce((a,e)=>a+e.physical,0);
   const tShort=de.reduce((a,e)=>a+(e.diff<0?-e.diff:0),0),tEx=de.reduce((a,e)=>a+(e.diff>0?e.diff:0),0);
   const tNet=tEx-tShort;
-  const live=de.filter(e=>!e.dep);
   const agg=aggCash(live);
   const deps=(db.deposits||[]).filter(x=>x.date===day).sort((a,b)=>b.ts-a.ts);
   const canUndo=!!deps[0]&&!(db.entries||[]).some(e=>e.ts>deps[0].ts)&&(db.deposits||[]).every(x=>x.ts<=deps[0].ts);
@@ -549,15 +638,15 @@ function Dashboard({db,setDb,say,setModal,goto}){
     if(!live.length||!tCash){say('No cash to deposit');return;}
     if(dcf!=='dep'){setDcf('dep');return;}
     const ids=live.map(e=>e.id),ts=Date.now();
-    const rec={id:uid(),ts,date:day,amount:tCash,notes:agg.notes,coins:agg.coins,adj:agg.adj,ids};
-    setDb(d=>({...d,entries:d.entries.map(e=>ids.indexOf(e.id)>=0?{...e,dep:ts}:e),deposits:[rec,...(d.deposits||[])]}));
+    const rec={id:uid(),ts,date:day,amount:tCash,notes:agg.notes,coins:agg.coins,adj:agg.adj,dd:dDelta,ids};
+    setDb(d=>({...d,dispute:Math.max(0,num(d.dispute)+dDelta),entries:d.entries.map(e=>ids.indexOf(e.id)>=0?{...e,dep:ts}:e),deposits:[rec,...(d.deposits||[])]}));
     setDcf(null);closeDen();setAnim(tCash);
   };
   const undoDeposit=()=>{
     const last=deps[0];if(!last)return;
     if(!canUndo){say('Undo is not available after a new entry');return;}
     if(dcf!=='undo'){setDcf('undo');return;}
-    setDb(d=>({...d,entries:d.entries.map(e=>{if(last.ids.indexOf(e.id)>=0&&e.dep===last.ts){const {dep,...r}=e;return r;}return e;}),deposits:(d.deposits||[]).filter(x=>x.id!==last.id)}));
+    setDb(d=>({...d,dispute:Math.max(0,num(d.dispute)-snum(last.dd)),entries:d.entries.map(e=>{if(last.ids.indexOf(e.id)>=0&&e.dep===last.ts){const {dep,...r}=e;return r;}return e;}),deposits:(d.deposits||[]).filter(x=>x.id!==last.id)}));
     setDcf(null);say('Last deposit undone');
   };
   const shareDen=async()=>{
@@ -572,7 +661,11 @@ function Dashboard({db,setDb,say,setModal,goto}){
   const rows=all.filter(s=>(showAll||s.bal!==0)&&(s.name+' '+s.sid).toLowerCase().includes(q.toLowerCase())).sort((a,b)=>(Math.abs(b.bal)-Math.abs(a.bal))||a.name.localeCompare(b.name));
   const sh=all.filter(s=>s.bal<0).length,ex=all.filter(s=>s.bal>0).length,ok=all.length-sh-ex;
   const sumShort=all.reduce((a,s)=>a+(s.bal<0?-s.bal:0),0),sumEx=all.reduce((a,s)=>a+(s.bal>0?s.bal:0),0);
-  const dBase=num(db.dispute),dTotal=dBase+sumShort-sumEx;
+  const dBase=num(db.dispute);
+  const dWin=dispWindow(db.disputeLog,14,todayStr());
+  const shareSummary=async()=>{try{const r=await shareImg(drawSummary({day,sys:tSys,cash:tCash,sh:sumShort,shN:sh,ex:sumEx,exN:ex,disp:dBase,pts:dWin.pts,from:dWin.from,t0:dWin.t0}),'hub-summary-'+day+'.png');if(r==='copied')say('Image copied. Paste it in WhatsApp.');else if(r==='saved')say('Sharing is not available here. Image saved instead.');else if(r==='failed')say('Could not create the image');}catch(e){say('Could not share the image');}};
+  const cdiff=counted>0&&tCash>0?counted-tCash:0;
+  const dDelta=cdiff>0?-Math.min(cdiff,dBase):cdiff<0?-cdiff:0;
   const rep=db.reports||[];
   const bag=db.bagOut||[];
   const bMiss=bag.filter(r=>r.type!=='Damages').length,bDmg=bag.length-bMiss;
@@ -587,7 +680,8 @@ function Dashboard({db,setDb,say,setModal,goto}){
     <div className="card flex flex-col gap-3">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div><div className="h text-base">{day===todayStr()?'Today':'Daily'} summary</div><div className="mut text-sm">{niceDate(day)} · {de.length} entr{de.length===1?'y':'ies'}</div></div>
-        <input className="inp" type="date" style={{maxWidth:170}} value={day} max={todayStr()} onChange={e=>setPick(e.target.value===todayStr()?'':e.target.value)} aria-label="Summary date"/>
+        <div className="flex items-center gap-2 flex-wrap"><button type="button" className="btn-glass sm" onClick={shareSummary}><Ic n="Share2" size={16}/>Share PNG</button>
+<input className="inp" type="date" style={{maxWidth:170}} value={day} max={todayStr()} onChange={e=>setPick(e.target.value===todayStr()?'':e.target.value)} aria-label="Summary date"/></div>
       </div>
       <div className="grid gap-3 grid-cols-2 lg:grid-cols-5">
         <div><div className="lbl">System COD</div><div className="num text-xl font-bold">{inr(tSys)}</div></div>
@@ -597,14 +691,19 @@ function Dashboard({db,setDb,say,setModal,goto}){
         </div>
         <div><div className="lbl" style={{color:'var(--down)'}}>Total Shortage</div><div className="num text-xl font-bold" style={{color:sumShort?'var(--down)':'var(--muted)'}}>▼ {inr(sumShort)}</div><div className="mut text-xs mt-1">{sh} SR{sh===1?'':'s'}</div></div>
         <div><div className="lbl" style={{color:'var(--up)'}}>Total Excess</div><div className="num text-xl font-bold" style={{color:sumEx?'var(--up)':'var(--muted)'}}>▲ {inr(sumEx)}</div><div className="mut text-xs mt-1">{ex} SR{ex===1?'':'s'}</div></div>
-        <div className="col-span-2 lg:col-span-1"><div className="lbl">Dispute amount</div><div className="num text-xl font-bold">{sinr(dTotal)}</div><div className="mut text-xs mt-1">Base {inr(dBase)} + shortage − excess</div><button type="button" className="btn btn-sm mt-2" onClick={()=>{setDv(dBase?String(dBase):'');setShowDisp(true);}}><Ic n="Pencil" size={16}/>Set / Edit</button></div>
+        <div className="col-span-2 lg:col-span-1"><div className="lbl">Dispute amount</div><div className="num text-xl font-bold">{inr(dBase)}</div><div className="mut text-xs mt-1">Changes with cash count at Bank Deposit</div><button type="button" className="btn btn-sm mt-2" onClick={()=>{setDv(dBase?String(dBase):'');setShowDisp(true);}}><Ic n="Pencil" size={16}/>Set / Edit</button></div>
       </div>
-      <div className="mut text-xs">System COD and Cash collected show the selected day. Total Shortage and Total Excess add up every SR’s running balance.</div>
+      <div style={{borderTop:'1px solid var(--line)',paddingTop:12}}>
+        <div className="flex items-center justify-between gap-2 mb-1"><div className="lbl">Dispute · last 14 days</div><button type="button" className="btn btn-sm" onClick={()=>setShowTrend(true)}>Expand</button></div>
+        <DispChart win={dWin}/>
+        <DispList win={dWin} rows={5}/>
+      </div>
+      <div className="mut text-xs">System COD shows the selected day. Cash collected also includes any earlier cash not yet deposited. Total Shortage and Total Excess add up every SR’s running balance.</div>
     </div>
     {anim!=null&&<DepositAnim amount={anim} onClose={()=>setAnim(null)}/>}
+    {showTrend&&<DispModal log={db.disputeLog} onClose={()=>setShowTrend(false)}/>}
     {showDisp&&<Modal title="Dispute amount" onClose={()=>setShowDisp(false)}>
-      <Field label="Base dispute amount (₹)" hint="The dispute you already have. Shortage adds to it and excess reduces it, automatically."><input className="inp num" inputMode="numeric" pattern="[0-9]*" placeholder="0" value={dv} onChange={e=>setDv(e.target.value.replace(/\D/g,''))} aria-label="Base dispute amount"/></Field>
-      <div className="mt-3 text-sm"><div className="flex justify-between py-0.5"><span className="mut">Base</span><span className="num">{inr(num(dv))}</span></div><div className="flex justify-between py-0.5"><span className="mut">+ Total shortage</span><span className="num">{inr(sumShort)}</span></div><div className="flex justify-between py-0.5"><span className="mut">− Total excess</span><span className="num">{inr(sumEx)}</span></div><div className="flex justify-between pt-2 mt-1 font-bold" style={{borderTop:'1px solid var(--line)'}}><span>Total dispute</span><span className="num">{sinr(num(dv)+sumShort-sumEx)}</span></div></div>
+      <Field label="Dispute amount (₹)" hint="Cash count at Bank Deposit changes this automatically: an excess reduces it, a shortage adds to it."><input className="inp num" inputMode="numeric" pattern="[0-9]*" placeholder="0" value={dv} onChange={e=>setDv(e.target.value.replace(/\D/g,''))} aria-label="Dispute amount"/></Field>
       <button className="btn btn-p w-full mt-4" onClick={()=>{const v=num(dv);setDb(d=>({...d,dispute:v}));setShowDisp(false);say('Dispute amount saved');}}><Ic n="Save" size={18}/>Save</button>
     </Modal>}
     {showDen&&<Modal title="Cash collected" onClose={closeDen}>
@@ -627,11 +726,12 @@ function Dashboard({db,setDb,say,setModal,goto}){
           <div className="flex justify-between py-0.5 font-bold"><span>{counted>tCash?'Extra':'Remaining'}</span><span className="num">{inr(Math.abs(tCash-counted))}</span></div>
           {counted===tCash&&counted>0&&<div className="font-semibold mt-1">✓ Matched</div>}
         </div>
+        {cdiff!==0&&<div className="text-sm mt-3" style={{color:cdiff>0?'var(--up)':'var(--down)',fontWeight:600}} aria-live="polite">{cdiff>0?'Excess '+inr(cdiff)+(dDelta?' · dispute reduces by '+inr(-dDelta):' · dispute is already ₹0'):'Shortage '+inr(-cdiff)+' · dispute increases by '+inr(-cdiff)}</div>}
         <button type="button" className={'btn-glass mt-3 '+(dcf==='dep'?'danger':'')} style={{width:'100%'}} onClick={deposit}><Ic n="Landmark" size={16}/>{dcf==='dep'?'Tap again to confirm':'Bank Deposit'}</button>
       </>:<p className="mut text-center py-4">No cash collected right now.{deps.length>0?' Everything so far has been deposited.':''}</p>}
       {deps.length>0&&<div className="mt-4 pt-3" style={{borderTop:'1px solid var(--line)'}}>
         <div className="lbl mb-1">Bank deposits · {niceDate(day)}</div>
-        {deps.map(x=><div className="flex justify-between py-0.5 text-sm" key={x.id}><span className="mut">{clock(x.ts)}</span><span className="num">{inr(x.amount)}</span></div>)}
+        {deps.map(x=><div className="flex justify-between py-0.5 text-sm" key={x.id}><span className="mut">{clock(x.ts)}</span><span className="num">{inr(x.amount)}{x.dd?<span className="mut"> · dispute {x.dd<0?'−':'+'}{inr(Math.abs(x.dd))}</span>:null}</span></div>)}
         {canUndo?<button className={'btn-glass sm mt-2 '+(dcf==='undo'?'danger':'quiet')} style={{width:'100%'}} onClick={undoDeposit}>{dcf==='undo'?'Tap again to undo the last deposit':'Undo deposit'}</button>:<div className="mut text-xs mt-2">Undo is not available because a new entry was added after this deposit.</div>}
       </div>}
       {tCash>0&&<button className="btn btn-p w-full mt-4" onClick={shareDen}><Ic n="Share2" size={18}/>Share (PNG)</button>}
@@ -901,13 +1001,13 @@ function History({db,setDb,say,setModal,goto}){
   const groups={};list.forEach(e=>{(groups[e.date]=groups[e.date]||[]).push(e);});
   const dates=Object.keys(groups).sort().reverse();
   return <div className="flex flex-col gap-4">
-    <div className="card mut text-sm">Counting slips stay here for 48 hours and then clear automatically. If the SR still has a shortage or excess pending, their slips stay until the balance is settled, then clear 48 hours later. Made a wrong entry? Tap the bin icon twice to remove it right away; the SR’s balance goes back to what it was before that entry.</div>
+    <div className="card mut text-sm">Counting slips stay here for 48 hours and then clear automatically (cash not yet sent to the bank stays until it is deposited). If the SR still has a shortage or excess pending, their slips stay until the balance is settled, then clear 48 hours later. Made a wrong entry? Tap the bin icon twice to remove it right away; the SR’s balance goes back to what it was before that entry.</div>
     {!list.length&&<Empty title="No saved slips" text="Entries saved from Cash Counter will appear here."><button className="btn btn-p" onClick={()=>goto('cash')}>Open Cash Counter</button></Empty>}
     {dates.map(dt=><div key={dt} className="flex flex-col gap-3">
       <div className="lbl">{niceDate(dt)}</div>
       <div className="grid gap-3" style={{gridTemplateColumns:'repeat(auto-fill,minmax(min(100%,360px),1fr))'}}>
         {groups[dt].map(e=>{const sb=e.srId&&db.srs.some(x=>x.id===e.srId)?(db.balances[e.srId]||0):0;const zt=(db.zeroAt||{})[e.srId]||0;const left=Math.max(1,Math.ceil((Math.max(e.ts,zt)+H48-Date.now())/3600000));return <div className="card flex flex-col gap-2" key={e.id}>
-          <div className="flex items-start justify-between gap-2"><div className="min-w-0"><div className="h truncate">{e.srName}</div><div className="mut text-xs">{e.srSid?e.srSid+' · ':''}saved {new Date(e.ts).toLocaleTimeString('en-IN',{hour:'2-digit',minute:'2-digit'})} · {sb!==0?'kept until balance is settled':'clears in '+left+'h'}</div></div>
+          <div className="flex items-start justify-between gap-2"><div className="min-w-0"><div className="h truncate">{e.srName}</div><div className="mut text-xs">{e.srSid?e.srSid+' · ':''}saved {new Date(e.ts).toLocaleTimeString('en-IN',{hour:'2-digit',minute:'2-digit'})} · {(!e.dep&&num(e.physical)>0&&Date.now()-e.ts>=H48)?'kept until the cash is deposited':sb!==0?'kept until balance is settled':'clears in '+left+'h'}</div></div>
             <span className={'pill '+(e.diff<0?'dn':e.diff>0?'upp':'fl')}>{e.diff<0?'▼ -'+inr(e.diff):e.diff>0?'▲ +'+inr(e.diff):'— Matched'}</span></div>
           <div className="rounded-xl p-3 text-sm" style={{background:'var(--surface2)'}}>
             {DENOMS.filter(d=>e.notes[d]).map(d=><div className="flex justify-between py-0.5" key={d}><span>₹{d} × {e.notes[d]}</span><span className="num">{inr(d*e.notes[d])}</span></div>)}
@@ -1067,7 +1167,7 @@ function BackupModal({db,setDb,say,onClose}){
     let d;try{d=JSON.parse(txt);}catch(e){say('That is not valid backup JSON');return;}
     if(!d||!Array.isArray(d.srs)){say('Backup is missing the SR list');return;}
     if(!armed){setArmed(true);return;}
-    snapSave(db);setDb(normDb({...d,srs:d.srs}));
+    snapSave(db);setDb(normDb({...d,srs:d.srs,dispute:d.dispute===undefined?db.dispute:d.dispute,disputeLog:d.disputeLog===undefined?db.disputeLog:d.disputeLog}));
     say('Backup restored');onClose();
   };
   return <Modal title="Backup & restore" onClose={onClose}>
@@ -1087,7 +1187,7 @@ function BackupModal({db,setDb,say,onClose}){
     <input ref={fileRef} type="file" accept=".json,application/json" onChange={onFile} className="mt-2 text-sm" aria-label="Choose backup file"/>
     <button className={'btn w-full mt-3 '+(armed?'btn-dc':'btn-p')} disabled={!txt.trim()} style={!txt.trim()?{opacity:.5}:null} onClick={restore}><Ic n="Upload" size={18}/>{armed?'Tap again to replace all current data':'Restore from backup'}</button>
     <div className="mt-5 pt-4" style={{borderTop:'1px solid var(--line)'}}>
-      <button className={'btn btn-sm w-full '+(wipe?'btn-dc':'btn-d')} onClick={()=>{if(!wipe){setWipe(true);setTimeout(()=>setWipe(false),3500);return;}snapSave(db);setDb({srs:[],balances:{},entries:[],reports:[],enq:[],bagOut:[],deposits:[],dispute:0,zeroAt:{}});say('All data erased. You can undo from Backup.');onClose();}}><Ic n="Trash2" size={18}/>{wipe?'Tap again to erase everything':'Erase all data on this device'}</button>
+      <button className={'btn btn-sm w-full '+(wipe?'btn-dc':'btn-d')} onClick={()=>{if(!wipe){setWipe(true);setTimeout(()=>setWipe(false),3500);return;}snapSave(db);setDb({srs:[],balances:{},entries:[],reports:[],enq:[],bagOut:[],deposits:[],dispute:db.dispute,disputeLog:db.disputeLog,zeroAt:{}});say('All data erased. You can undo from Backup.');onClose();}}><Ic n="Trash2" size={18}/>{wipe?'Tap again to erase everything':'Erase all data on this device'}</button>
     </div>
   </Modal>;
 }
@@ -1231,7 +1331,7 @@ const TABS=[['dash','Dashboard','LayoutDashboard'],['sr','SR Master','Users','SR
 function Main({init,user,sync,onLogout}){
   const [db,setDb]=useState(()=>normDb(init));
   const [st,setSt]=useState(sync.state);
-  useEffect(()=>{sync.onStatus=setSt;sync.onRemote=d=>setDb(normDb(d));setSt(sync.state);return()=>{sync.onStatus=()=>{};sync.onRemote=null;};},[]);
+  useEffect(()=>{sync.onStatus=setSt;sync.onRemote=d=>setDb(cur=>normDb({...d,dispute:d.dispute===undefined?cur.dispute:d.dispute,disputeLog:d.disputeLog===undefined?cur.disputeLog:d.disputeLog}));setSt(sync.state);return()=>{sync.onStatus=()=>{};sync.onRemote=null;};},[]);
   const [tab,setTab]=useState('dash');
   const [modal,setModal]=useState(null);
   const [toast,setToast]=useState(null);
@@ -1239,6 +1339,9 @@ function Main({init,user,sync,onLogout}){
   const ios=useMemo(isIOS,[]);
   const mode=w>=1024?'desktop':ios?'ios':'android';
   useEffect(()=>{sync.push(db);},[db]);
+  const pdisp=useRef(null);
+  useEffect(()=>{const cur=num(db.dispute),prev=pdisp.current;pdisp.current=cur;if(prev===null||prev===cur)return;
+    const day=todayStr();setDb(d=>{const L=(d.disputeLog||[]).filter(x=>x.date!==day);L.push({date:day,amt:num(d.dispute)});return {...d,disputeLog:normDLog(L)};});},[db.dispute]);
   const pbal=useRef(null);
   useEffect(()=>{const cur=db.balances||{},prev=pbal.current;pbal.current=cur;if(!prev)return;const z={...(db.zeroAt||{})};let ch=false;
     Object.keys({...prev,...cur}).forEach(id=>{const a=prev[id]||0,b=cur[id]||0;if(a!==0&&b===0){z[id]=Date.now();ch=true;}else if(b!==0&&z[id]){delete z[id];ch=true;}});

@@ -319,7 +319,7 @@ const num=v=>{const n=parseInt(String(v==null?'':v).replace(/\D/g,''),10);return
 const niceDate=s=>{try{return new Date(s+'T00:00:00').toLocaleDateString('en-GB',{day:'2-digit',month:'short',year:'numeric'});}catch(e){return s;}};
 const isIOS=()=>/iPad|iPhone|iPod/.test(navigator.userAgent)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1);
 const waLink=(phone,text)=>{const d=(phone||'').replace(/\D/g,'');const p=d.length===10?'91'+d:d;return 'https://wa.me/'+p+'?text='+encodeURIComponent(text);};
-const keep=(a,db)=>{const now=Date.now();return (a||[]).filter(e=>{if(now-e.ts<H48)return true;if(!e.dep&&num(e.physical)>0)return true;if(!db||!e.srId)return false;if(!(db.srs||[]).some(x=>x.id===e.srId))return false;if((db.balances||{})[e.srId])return true;const z=(db.zeroAt||{})[e.srId];return !!z&&now-z<H48;});};
+const keep=(a,db)=>{const now=Date.now();return (a||[]).filter(e=>{if(now-e.ts<H48)return true;if(!e.dep&&(num(e.physical)>0||num(e.system)>0))return true;if(!db||!e.srId)return false;if(!(db.srs||[]).some(x=>x.id===e.srId))return false;if((db.balances||{})[e.srId])return true;const z=(db.zeroAt||{})[e.srId];return !!z&&now-z<H48;});};
 
 function normDep(a){
   if(!Array.isArray(a))return [];
@@ -328,7 +328,7 @@ function normDep(a){
     if(!x||typeof x!=='object')return;
     const notes={};DENOMS.forEach(d=>{notes[d]=snum(x.notes&&x.notes[d]);});
     const ts=Number(x.ts);
-    out.push({id:String(x.id||uid()).slice(0,40),ts:isNaN(ts)?Date.now():ts,date:/^\d{4}-\d{2}-\d{2}$/.test(x.date||'')?x.date:todayStr(),amount:snum(x.amount),notes,coins:snum(x.coins),adj:snum(x.adj),dd:snum(x.dd),ids:Array.isArray(x.ids)?x.ids.slice(0,500).map(i=>String(i).slice(0,40)):[]});
+    out.push({id:String(x.id||uid()).slice(0,40),ts:isNaN(ts)?Date.now():ts,date:/^\d{4}-\d{2}-\d{2}$/.test(x.date||'')?x.date:todayStr(),amount:snum(x.amount),notes,coins:snum(x.coins),adj:snum(x.adj),dd:snum(x.dd),sys:snum(x.sys),ids:Array.isArray(x.ids)?x.ids.slice(0,500).map(i=>String(i).slice(0,40)):[]});
   });
   return out.slice(0,500);
 }
@@ -354,9 +354,17 @@ function normBag(a){
 }
 function normZero(o){const r={};if(o&&typeof o==='object')Object.keys(o).slice(0,2000).forEach(k=>{const v=Number(o[k]);if(v>0)r[String(k).slice(0,40)]=v;});return r;}
 function normDLog(a){
-  const m={};
-  if(Array.isArray(a))a.forEach(x=>{if(x&&/^\d{4}-\d{2}-\d{2}$/.test(x.date||''))m[x.date]=num(x.amt);});
-  return Object.keys(m).sort().slice(-3000).map(k=>({date:k,amt:m[k]}));
+  const out=[];
+  if(Array.isArray(a))a.forEach(x=>{
+    if(!x||typeof x!=='object')return;
+    let ts=Number(x.ts);const dm=/^\d{4}-\d{2}-\d{2}$/.test(x.date||'')?x.date:'';
+    if(!(ts>0)){if(!dm)return;ts=new Date(dm+'T12:00:00').getTime();}
+    const dt=new Date(ts);
+    const date=dm||(dt.getFullYear()+'-'+String(dt.getMonth()+1).padStart(2,'0')+'-'+String(dt.getDate()).padStart(2,'0'));
+    out.push({ts,date,amt:num(x.amt),k:x.k==='dep'?'dep':'set',ref:String(x.ref||'').slice(0,40)});
+  });
+  out.sort((p,q)=>p.ts-q.ts);
+  return out.slice(-3000);
 }
 function normDb(d){
   d=d||{};
@@ -509,12 +517,13 @@ function drawDenom(a,day){
 /* ---------- Dispute history chart ---------- */
 const dayMs=ds=>new Date(ds+'T00:00:00').getTime();
 function dispWindow(log,days,today){
-  const L=(log||[]).slice().sort((a,b)=>a.date<b.date?-1:1);
-  const t0=dayMs(today),from=t0-(days-1)*864e5;
-  const inW=L.filter(x=>dayMs(x.date)>=from);
-  const before=L.filter(x=>dayMs(x.date)<from).pop();
-  return {L,from,t0,inW,pts:(before?[{date:'',amt:before.amt,t:from}]:[]).concat(inW.map(x=>({date:x.date,amt:x.amt,t:dayMs(x.date)})))};
+  const L=(log||[]).slice().sort((a,b)=>a.ts-b.ts);
+  const t0=dayMs(today)+864e5,from=dayMs(today)-(days-1)*864e5;
+  const inW=L.filter(x=>x.ts>=from);
+  const before=L.filter(x=>x.ts<from).pop();
+  return {L,from,t0,inW,pts:(before?[{date:'',amt:before.amt,t:from}]:[]).concat(inW.map(x=>({date:x.date,amt:x.amt,t:x.ts,k:x.k})))};
 }
+const UPC='#D32232',DNC='#16A34A',FLC='#94A3B8';
 function chartGeom(w,pts,from,t0,W,H,pad){
   if(!pts.length)return null;
   let lo=Math.min(...pts.map(x=>x.amt)),hi=Math.max(...pts.map(x=>x.amt));
@@ -523,10 +532,11 @@ function chartGeom(w,pts,from,t0,W,H,pad){
   const X=t=>pad+(Math.min(Math.max(t,from),t0)-from)/span*(W-2*pad);
   const Y=v=>H-pad-(v-lo)/(hi-lo)*(H-2*pad);
   const xy=pts.map(x=>[X(x.t),Y(x.amt)]);
+  const cols=[];
+  for(let i=1;i<pts.length;i++)cols.push(pts[i].amt>pts[i-1].amt?UPC:pts[i].amt<pts[i-1].amt?DNC:FLC);
   const last=pts[pts.length-1];
-  if(last.t<t0)xy.push([X(t0),Y(last.amt)]);
-  const up=pts.length>1&&pts[pts.length-1].amt>pts[pts.length-2].amt,dn=pts.length>1&&pts[pts.length-1].amt<pts[pts.length-2].amt;
-  return {xy,flat,v:last.amt,lo,hi,col:up?'#D32232':dn?'#16A34A':'#2563EB',X,Y};
+  if(last.t<t0){xy.push([X(t0),Y(last.amt)]);cols.push(FLC);}
+  return {xy,cols,flat,v:last.amt,lo,hi,X,Y};
 }
 function DispChart({win,h=110,big}){
   const ref=useRef(null);
@@ -536,21 +546,20 @@ function DispChart({win,h=110,big}){
   if(!g)return <div ref={ref} className="mut text-sm py-3 text-center">No dispute changes recorded yet.</div>;
   const path=g.xy.map((q,i)=>(i?'L':'M')+q[0].toFixed(1)+' '+q[1].toFixed(1)).join(' ');
   const area=path+' L'+g.xy[g.xy.length-1][0].toFixed(1)+' '+(H-4)+' L'+g.xy[0][0].toFixed(1)+' '+(H-4)+' Z';
-  const dots=win.pts.filter(x=>x.date);
   return <div ref={ref} style={{width:'100%'}}><svg viewBox={'0 0 '+W+' '+H} width={W} height={H} role="img" aria-label="Dispute amount over time" style={{display:'block'}}>
-    <defs><linearGradient id="dgA" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stopColor={g.col} stopOpacity=".28"/><stop offset="1" stopColor={g.col} stopOpacity="0"/></linearGradient></defs>
+    <defs><linearGradient id="dgA" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stopColor="#64748B" stopOpacity=".2"/><stop offset="1" stopColor="#64748B" stopOpacity="0"/></linearGradient></defs>
     {[0.25,0.5,0.75].map(f=><line key={f} x1="0" x2={W} y1={H*f} y2={H*f} stroke="currentColor" strokeOpacity=".08"/>)}
     <path d={area} fill="url(#dgA)"/>
-    <path d={path} fill="none" stroke={g.col} strokeWidth="2" strokeLinejoin="round" strokeLinecap="round"/>
-    {dots.map((x,i)=><circle key={i} cx={g.X(x.t)} cy={g.Y(x.amt)} r="3" fill="#fff" stroke={g.col} strokeWidth="1.8"/>)}
+    {g.xy.slice(1).map((q,i)=><line key={i} x1={g.xy[i][0]} y1={g.xy[i][1]} x2={q[0]} y2={q[1]} stroke={g.cols[i]} strokeWidth="2.4" strokeLinecap="round"/>)}
+    {win.pts.map((x,i)=>x.date?<circle key={i} cx={g.xy[i][0]} cy={g.xy[i][1]} r="3.2" fill="#fff" stroke={i>0?g.cols[i-1]:FLC} strokeWidth="2"/>:null)}
     {g.flat?<text x="4" y="11" fontSize="11" fill="currentColor" opacity=".65">{inr(g.v)}</text>:<><text x="4" y="11" fontSize="11" fill="currentColor" opacity=".65">{inr(g.hi)}</text><text x="4" y={H-4} fontSize="11" fill="currentColor" opacity=".65">{inr(g.lo)}</text></>}
   </svg></div>;
 }
 function DispList({win,rows}){
   const items=win.inW.slice().reverse().slice(0,rows||999);
   if(!items.length)return null;
-  return <div className="text-sm mt-1">{items.map(x=>{const idx=win.L.findIndex(y=>y.date===x.date);const prev=idx>0?win.L[idx-1].amt:null;const d=prev==null?null:x.amt-prev;
-    return <div className="flex justify-between py-0.5" key={x.date}><span className="mut">{niceDate(x.date)}</span><span className="num">{inr(x.amt)}{d?<span style={{color:d>0?'var(--down)':'var(--up)',marginLeft:8}}>{d>0?'▲ +':'▼ −'}{inr(Math.abs(d))}</span>:null}</span></div>;})}</div>;
+  return <div className="text-sm mt-1">{items.map((x,n)=>{const idx=win.L.findIndex(y=>y.ts===x.ts&&y.amt===x.amt);const prev=idx>0?win.L[idx-1].amt:null;const d=prev==null?null:x.amt-prev;
+    return <div className="flex justify-between py-0.5 gap-2" key={x.ts+'-'+n}><span className="mut">{niceDate(x.date)} · {clock(x.ts)}{x.k==='set'?' · edited':''}</span><span className="num">{inr(x.amt)}{d?<span style={{color:d>0?'var(--down)':'var(--up)',marginLeft:8}}>{d>0?'▲ +':'▼ −'}{inr(Math.abs(d))}</span>:null}</span></div>;})}</div>;
 }
 function DispModal({log,onClose}){
   const [rg,setRg]=useState(30);
@@ -579,9 +588,9 @@ function drawSummary(o){
     const gx=48,gy=yb+40,gw=664,gh=300,g=chartGeom(0,o.pts,o.from,o.t0,gw,gh,18);
     x.fillStyle='#F9FAFB';x.fillRect(gx,gy,gw,gh);
     x.strokeStyle='#E5E7EB';x.lineWidth=1;[0.25,0.5,0.75].forEach(f=>{x.beginPath();x.moveTo(gx,gy+gh*f);x.lineTo(gx+gw,gy+gh*f);x.stroke();});
-    x.beginPath();g.xy.forEach((q,i)=>{if(i)x.lineTo(gx+q[0],gy+q[1]);else x.moveTo(gx+q[0],gy+q[1]);});
-    x.lineWidth=4;x.strokeStyle=g.col;x.lineJoin='round';x.stroke();
-    o.pts.filter(p=>p.date).forEach(p=>{x.beginPath();x.arc(gx+g.X(p.t),gy+g.Y(p.amt),6,0,6.2832);x.fillStyle='#fff';x.fill();x.lineWidth=3;x.strokeStyle=g.col;x.stroke();});
+    x.lineWidth=4;x.lineCap='round';
+    g.xy.slice(1).forEach((q,i)=>{x.beginPath();x.moveTo(gx+g.xy[i][0],gy+g.xy[i][1]);x.lineTo(gx+q[0],gy+q[1]);x.strokeStyle=g.cols[i];x.stroke();});
+    o.pts.forEach((p,i)=>{if(!p.date)return;x.beginPath();x.arc(gx+g.xy[i][0],gy+g.xy[i][1],6,0,6.2832);x.fillStyle='#fff';x.fill();x.lineWidth=3;x.strokeStyle=i>0?g.cols[i-1]:FLC;x.stroke();});
     if(g.flat)T(R(g.v),gx+8,gy+20,{s:15,c:'#6B7280'});else{T(R(g.hi),gx+8,gy+20,{s:15,c:'#6B7280'});T(R(g.lo),gx+8,gy+gh-8,{s:15,c:'#6B7280'});}
   }
   T('Generated '+new Date().toLocaleString('en-GB'),48,H-30,{s:16,c:'#9CA3AF'});
@@ -661,9 +670,10 @@ function Dashboard({db,setDb,say,setModal,goto,gate}){
   const [dv,setDv]=useState('');
   const day=pick||todayStr();
   const de=(db.entries||[]).filter(e=>e.date===day);
-  const carry=day===todayStr()?(db.entries||[]).filter(e=>!e.dep&&e.date<day&&num(e.physical)>0):[];
+  const carry=day===todayStr()?(db.entries||[]).filter(e=>!e.dep&&e.date<day&&(num(e.physical)>0||num(e.system)>0)):[];
   const live=de.filter(e=>!e.dep).concat(carry);
-  const tSys=de.reduce((a,e)=>a+e.system,0),tCash=live.reduce((a,e)=>a+e.physical,0);
+  const pSys=live.reduce((a,e)=>a+e.system,0);
+  const tSys=day===todayStr()?pSys:de.reduce((a,e)=>a+e.system,0),tCash=live.reduce((a,e)=>a+e.physical,0);
   const tShort=de.reduce((a,e)=>a+(e.diff<0?-e.diff:0),0),tEx=de.reduce((a,e)=>a+(e.diff>0?e.diff:0),0);
   const tNet=tEx-tShort;
   const agg=aggCash(live);
@@ -673,18 +683,18 @@ function Dashboard({db,setDb,say,setModal,goto,gate}){
   const closeDen=()=>{setShowDen(false);setDcf(null);setDc({});setDcoin('');};
   const counted=DENOMS.reduce((a,d)=>a+d*num(dc[d]),0)+num(dcoin);
   const deposit=()=>{
-    if(!live.length||!tCash){say('No cash to deposit');return;}
+    if(!live.length||(!tCash&&!pSys)){say('Nothing to deposit');return;}
     if(dcf!=='dep'){setDcf('dep');return;}
     const ids=live.map(e=>e.id),ts=Date.now();
-    const rec={id:uid(),ts,date:day,amount:tCash,notes:agg.notes,coins:agg.coins,adj:agg.adj,dd:dDelta,ids};
-    setDb(d=>({...d,dispute:Math.max(0,num(d.dispute)+dDelta),entries:d.entries.map(e=>ids.indexOf(e.id)>=0?{...e,dep:ts}:e),deposits:[rec,...(d.deposits||[])]}));
+    const rec={id:uid(),ts,date:day,amount:tCash,sys:pSys,notes:agg.notes,coins:agg.coins,adj:agg.adj,dd:dDelta,ids};
+    setDb(d=>{const nd=Math.max(0,num(d.dispute)+dDelta);return {...d,dispute:nd,disputeLog:normDLog((d.disputeLog||[]).concat([{ts,date:todayStr(),amt:nd,k:'dep',ref:rec.id}])),entries:d.entries.map(e=>ids.indexOf(e.id)>=0?{...e,dep:ts}:e),deposits:[rec,...(d.deposits||[])]};});
     setDcf(null);closeDen();setAnim(tCash);
   };
   const undoDeposit=()=>{
     const last=deps[0];if(!last)return;
     if(!canUndo){say(undoOpen?'Undo is not available after a new entry':'Undo time is over');return;}
     if(dcf!=='undo'){setDcf('undo');return;}
-    setDb(d=>({...d,dispute:Math.max(0,num(d.dispute)-snum(last.dd)),entries:d.entries.map(e=>{if(last.ids.indexOf(e.id)>=0&&e.dep===last.ts){const {dep,...r}=e;return r;}return e;}),deposits:(d.deposits||[]).filter(x=>x.id!==last.id)}));
+    setDb(d=>({...d,dispute:Math.max(0,num(d.dispute)-snum(last.dd)),disputeLog:(d.disputeLog||[]).filter(x=>x.ref!==last.id),entries:d.entries.map(e=>{if(last.ids.indexOf(e.id)>=0&&e.dep===last.ts){const {dep,...r}=e;return r;}return e;}),deposits:(d.deposits||[]).filter(x=>x.id!==last.id)}));
     setDcf(null);say('Last deposit undone');
   };
   const shareDen=async()=>{
@@ -702,7 +712,7 @@ function Dashboard({db,setDb,say,setModal,goto,gate}){
   const dBase=num(db.dispute);
   const dWin=dispWindow(db.disputeLog,14,todayStr());
   const shareSummary=async()=>{try{const r=await shareImg(drawSummary({day,sys:tSys,cash:tCash,sh:sumShort,shN:sh,ex:sumEx,exN:ex,disp:dBase,pts:dWin.pts,from:dWin.from,t0:dWin.t0}),'hub-summary-'+day+'.png');if(r==='copied')say('Image copied. Paste it in WhatsApp.');else if(r==='saved')say('Sharing is not available here. Image saved instead.');else if(r==='failed')say('Could not create the image');}catch(e){say('Could not share the image');}};
-  const cdiff=counted>0&&tCash>0?counted-tCash:0;
+  const cdiff=live.length?tCash-pSys:0;
   const dDelta=cdiff>0?-Math.min(cdiff,dBase):cdiff<0?-cdiff:0;
   const rep=db.reports||[];
   const bag=db.bagOut||[];
@@ -722,11 +732,11 @@ function Dashboard({db,setDb,say,setModal,goto,gate}){
 <input className="inp" type="date" style={{maxWidth:170}} value={day} max={todayStr()} onChange={e=>setPick(e.target.value===todayStr()?'':e.target.value)} aria-label="Summary date"/></div>
       </div>
       <div className="grid gap-3 grid-cols-2 lg:grid-cols-5">
-        <div><div className="lbl">System COD</div><div className="num text-xl font-bold">{inr(tSys)}</div></div>
-        <div><div className="lbl">Cash collected</div>
-          <button type="button" className="num text-xl font-bold" style={{textAlign:'left',textDecoration:'underline dotted',textUnderlineOffset:4,cursor:'pointer',background:'none',border:'none',padding:0,color:'inherit'}} onClick={()=>gate(()=>setShowDen(true))} aria-label="Show denomination of cash collected">{inr(tCash)}</button>
-          <div className="mut text-xs mt-1">Tap to count and deposit</div>
+        <div><div className="lbl">System COD</div>
+          <button type="button" className="num text-xl font-bold" style={{textAlign:'left',textDecoration:'underline dotted',textUnderlineOffset:4,cursor:'pointer',background:'none',border:'none',padding:0,color:'inherit'}} onClick={()=>gate(()=>setShowDen(true))} aria-label="Open System COD and Bank Deposit">{inr(tSys)}</button>
+          <div className="mut text-xs mt-1">Tap for Bank Deposit</div>
         </div>
+        <div><div className="lbl">Cash collected</div><div className="num text-xl font-bold">{inr(tCash)}</div></div>
         <div><div className="lbl" style={{color:'var(--down)'}}>Total Shortage</div><div className="num text-xl font-bold" style={{color:sumShort?'var(--down)':'var(--muted)'}}>▼ {inr(sumShort)}</div><div className="mut text-xs mt-1">{sh} SR{sh===1?'':'s'}</div></div>
         <div><div className="lbl" style={{color:'var(--up)'}}>Total Excess</div><div className="num text-xl font-bold" style={{color:sumEx?'var(--up)':'var(--muted)'}}>▲ {inr(sumEx)}</div><div className="mut text-xs mt-1">{ex} SR{ex===1?'':'s'}</div></div>
         <div className="col-span-2 lg:col-span-1"><div className="lbl">Dispute amount</div><div className="num text-xl font-bold">{inr(dBase)}</div><div className="mut text-xs mt-1">Changes with cash count at Bank Deposit</div><button type="button" className="btn btn-sm mt-2" onClick={()=>gate(()=>{setDv(dBase?String(dBase):'');setShowDisp(true);})}><Ic n="Pencil" size={16}/>Set / Edit</button></div>
@@ -736,37 +746,42 @@ function Dashboard({db,setDb,say,setModal,goto,gate}){
         <DispChart win={dWin}/>
         <DispList win={dWin} rows={5}/>
       </div>
-      <div className="mut text-xs">System COD shows the selected day. Cash collected also includes any earlier cash not yet deposited. Total Shortage and Total Excess add up every SR’s running balance.</div>
+      <div className="mut text-xs">System COD and Cash collected include everything not yet sent to the bank, from earlier days too, until you do the Bank Deposit. Total Shortage and Total Excess add up every SR’s running balance.</div>
     </div>
     {anim!=null&&<DepositAnim amount={anim} onClose={()=>setAnim(null)}/>}
     {showTrend&&<DispModal log={db.disputeLog} onClose={()=>setShowTrend(false)}/>}
     {showDisp&&<Modal title="Dispute amount" onClose={()=>setShowDisp(false)} glass icon="dispute">
       <Field label="Dispute amount (₹)" hint="Cash count at Bank Deposit changes this automatically: an excess reduces it, a shortage adds to it."><GInput placeholder="0" value={dv} onChange={e=>setDv(e.target.value.replace(/\D/g,''))} label="Dispute amount"/></Field>
-      <button className="btn-water mt-5" onClick={()=>{const v=num(dv);setDb(d=>({...d,dispute:v}));setShowDisp(false);say('Dispute amount saved');}}>Save</button>
+      <button className="btn-water mt-5" onClick={()=>{const v=num(dv);setDb(d=>d.dispute===v?d:{...d,dispute:v,disputeLog:normDLog((d.disputeLog||[]).concat([{ts:Date.now(),date:todayStr(),amt:v,k:'set',ref:''}]))});setShowDisp(false);say('Dispute amount saved');}}>Save</button>
     </Modal>}
-    {showDen&&<Modal title="Cash collected" onClose={closeDen} glass icon="bank">
-      <div className="mut text-sm mb-2">{niceDate(day)}</div>
-      <div className="flex justify-between items-baseline mb-2"><span className="lbl">Collected</span><span className="num text-xl font-bold">{inr(tCash)}</span></div>
-      {tCash>0?<>
-        <div className="mut text-xs mb-1">Count the cash in hand to check it matches. Nothing here is saved.</div>
-        {DENOMS.map(d=><div className="denom" key={'k'+d}>
-          <div className="dv">₹{d}</div>
-          <input className="inp num" inputMode="numeric" pattern="[0-9]*" placeholder="0" aria-label={'Counted ₹'+d+' notes'} value={dc[d]||''} onChange={e=>setDc({...dc,[d]:e.target.value.replace(/\D/g,'')})}/>
-          <div className="sub">{inr(d*num(dc[d]))}</div>
-        </div>)}
-        <div className="denom">
-          <div><div className="dv" style={{fontSize:'.95rem'}}>Coins</div><div className="mut" style={{fontSize:'.68rem'}}>₹5/₹2/₹1 total</div></div>
-          <input className="inp num" inputMode="numeric" pattern="[0-9]*" placeholder="0" aria-label="Counted coins in rupees" value={dcoin} onChange={e=>setDcoin(e.target.value.replace(/\D/g,''))}/>
-          <div className="sub">{inr(num(dcoin))}</div>
+    {showDen&&<Modal title="System COD" onClose={closeDen} glass icon="bank">
+      <div className="mut text-sm mb-2">Not yet sent to the bank</div>
+      <div className="flex justify-between items-baseline py-1"><span className="lbl">System COD</span><span className="num text-xl font-bold">{inr(pSys)}</span></div>
+      <div className="flex justify-between items-baseline py-1"><span className="lbl">Cash collected</span><span className="num text-xl font-bold">{inr(tCash)}</span></div>
+      {(tCash>0||pSys>0)?<>
+        <div className="rounded-xl p-3 mt-2 text-sm font-semibold" style={{background:cdiff===0?'var(--up-bg)':'var(--surface2)',color:cdiff===0?'var(--up)':cdiff>0?'var(--up)':'var(--down)'}} aria-live="polite">
+          {cdiff===0?'Collected cash matches System COD · no change in dispute':cdiff>0?'Excess '+inr(cdiff)+(dDelta?' · dispute reduces by '+inr(-dDelta):' · dispute is already ₹0'):'Shortage '+inr(-cdiff)+' · dispute increases by '+inr(-cdiff)}
         </div>
-        <div className="rounded-xl p-3 mt-3 text-sm" style={{background:counted===tCash?'var(--up-bg)':'var(--surface2)',color:counted===tCash?'var(--up)':'inherit'}} aria-live="polite">
-          <div className="flex justify-between py-0.5"><span>Counted</span><span className="num">{inr(counted)}</span></div>
-          <div className="flex justify-between py-0.5 font-bold"><span>{counted>tCash?'Extra':'Remaining'}</span><span className="num">{inr(Math.abs(tCash-counted))}</span></div>
-          {counted===tCash&&counted>0&&<div className="font-semibold mt-1">✓ Matched</div>}
-        </div>
-        {cdiff!==0&&<div className="text-sm mt-3" style={{color:cdiff>0?'var(--up)':'var(--down)',fontWeight:600}} aria-live="polite">{cdiff>0?'Excess '+inr(cdiff)+(dDelta?' · dispute reduces by '+inr(-dDelta):' · dispute is already ₹0'):'Shortage '+inr(-cdiff)+' · dispute increases by '+inr(-cdiff)}</div>}
+        {tCash>0&&<>
+          <div className="mut text-xs mt-4 mb-1">Count the cash in hand to check it. Nothing here is saved and it does not change the dispute.</div>
+          {DENOMS.map(d=><div className="denom" key={'k'+d}>
+            <div className="dv">₹{d}</div>
+            <input className="inp num" inputMode="numeric" pattern="[0-9]*" placeholder="0" aria-label={'Counted ₹'+d+' notes'} value={dc[d]||''} onChange={e=>setDc({...dc,[d]:e.target.value.replace(/\D/g,'')})}/>
+            <div className="sub">{inr(d*num(dc[d]))}</div>
+          </div>)}
+          <div className="denom">
+            <div><div className="dv" style={{fontSize:'.95rem'}}>Coins</div><div className="mut" style={{fontSize:'.68rem'}}>₹5/₹2/₹1 total</div></div>
+            <input className="inp num" inputMode="numeric" pattern="[0-9]*" placeholder="0" aria-label="Counted coins in rupees" value={dcoin} onChange={e=>setDcoin(e.target.value.replace(/\D/g,''))}/>
+            <div className="sub">{inr(num(dcoin))}</div>
+          </div>
+          <div className="rounded-xl p-3 mt-3 text-sm" style={{background:counted===tCash?'var(--up-bg)':'var(--surface2)',color:counted===tCash?'var(--up)':'inherit'}} aria-live="polite">
+            <div className="flex justify-between py-0.5"><span>Counted</span><span className="num">{inr(counted)}</span></div>
+            <div className="flex justify-between py-0.5 font-bold"><span>{counted>tCash?'Extra':'Remaining'}</span><span className="num">{inr(Math.abs(tCash-counted))}</span></div>
+            {counted===tCash&&counted>0&&<div className="font-semibold mt-1">✓ Count matches</div>}
+          </div>
+        </>}
         <button type="button" className={'btn-glass mt-3 '+(dcf==='dep'?'danger':'')} style={{width:'100%'}} onClick={deposit}><Ic n="Landmark" size={16}/>{dcf==='dep'?'Tap again to confirm':'Bank Deposit'}</button>
-      </>:<p className="mut text-center py-4">No cash collected right now.{deps.length>0?' Everything so far has been deposited.':''}</p>}
+      </>:<p className="mut text-center py-4">Nothing pending.{deps.length>0?' Everything so far has been sent to the bank.':''}</p>}
       {deps.length>0&&<div className="mt-4 pt-3" style={{borderTop:'1px solid var(--line)'}}>
         <div className="lbl mb-1">Bank deposits · {niceDate(day)}</div>
         {deps.map(x=><div className="flex justify-between py-0.5 text-sm" key={x.id}><span className="mut">{clock(x.ts)}</span><span className="num">{inr(x.amount)}{x.dd?<span className="mut"> · dispute {x.dd<0?'−':'+'}{inr(Math.abs(x.dd))}</span>:null}</span></div>)}
@@ -1029,6 +1044,7 @@ function Counter({db,setDb,say,setModal,mode,goto}){
 function History({db,setDb,say,setModal,goto}){
   const [cf,setCf]=useConfirm();
   const delEntry=e=>{
+    if(!e.dep&&(num(e.physical)>0||num(e.system)>0)){say('This cash is not sent to the bank yet. Do the Bank Deposit first, then this entry can be removed.');return;}
     if(cf!==e.id){setCf(e.id);return;}
     /* Undo this slip's effect on the SR balance, but only if nothing changed the balance after it */
     const cur=db.balances[e.srId]||0;
@@ -1048,7 +1064,7 @@ function History({db,setDb,say,setModal,goto}){
       <div className="lbl">{niceDate(dt)}</div>
       <div className="grid gap-3" style={{gridTemplateColumns:'repeat(auto-fill,minmax(min(100%,360px),1fr))'}}>
         {groups[dt].map(e=>{const sb=e.srId&&db.srs.some(x=>x.id===e.srId)?(db.balances[e.srId]||0):0;const zt=(db.zeroAt||{})[e.srId]||0;const left=Math.max(1,Math.ceil((Math.max(e.ts,zt)+H48-Date.now())/3600000));return <div className="card flex flex-col gap-2" key={e.id}>
-          <div className="flex items-start justify-between gap-2"><div className="min-w-0"><div className="h truncate">{e.srName}</div><div className="mut text-xs">{e.srSid?e.srSid+' · ':''}saved {new Date(e.ts).toLocaleTimeString('en-IN',{hour:'2-digit',minute:'2-digit'})} · {(!e.dep&&num(e.physical)>0&&Date.now()-e.ts>=H48)?'kept until the cash is deposited':sb!==0?'kept until balance is settled':'clears in '+left+'h'}</div></div>
+          <div className="flex items-start justify-between gap-2"><div className="min-w-0"><div className="h truncate">{e.srName}</div><div className="mut text-xs">{e.srSid?e.srSid+' · ':''}saved {new Date(e.ts).toLocaleTimeString('en-IN',{hour:'2-digit',minute:'2-digit'})} · {(!e.dep&&(num(e.physical)>0||num(e.system)>0))?'kept until deposited to the bank':sb!==0?'kept until balance is settled':'clears in '+left+'h'}</div></div>
             <span className={'pill '+(e.diff<0?'dn':e.diff>0?'upp':'fl')}>{e.diff<0?'▼ -'+inr(e.diff):e.diff>0?'▲ +'+inr(e.diff):'— Matched'}</span></div>
           <div className="rounded-xl p-3 text-sm" style={{background:'var(--surface2)'}}>
             {DENOMS.filter(d=>e.notes[d]).map(d=><div className="flex justify-between py-0.5" key={d}><span>₹{d} × {e.notes[d]}</span><span className="num">{inr(d*e.notes[d])}</span></div>)}
@@ -1423,9 +1439,6 @@ function Main({init,user,sync,onLogout}){
   const [pwq,setPwq]=useState(null);
   const gate=useCallback(fn=>{if(Date.now()<unl.current){unl.current=Date.now()+300000;fn();return;}setPwq({fn});},[]);
   const setLock=useCallback(v=>setDb(d=>({...d,lock:v})),[]);
-  const pdisp=useRef(null);
-  useEffect(()=>{const cur=num(db.dispute),prev=pdisp.current;pdisp.current=cur;if(prev===null||prev===cur)return;
-    const day=todayStr();setDb(d=>{const L=(d.disputeLog||[]).filter(x=>x.date!==day);L.push({date:day,amt:num(d.dispute)});return {...d,disputeLog:normDLog(L)};});},[db.dispute]);
   const pbal=useRef(null);
   useEffect(()=>{const cur=db.balances||{},prev=pbal.current;pbal.current=cur;if(!prev)return;const z={...(db.zeroAt||{})};let ch=false;
     Object.keys({...prev,...cur}).forEach(id=>{const a=prev[id]||0,b=cur[id]||0;if(a!==0&&b===0){z[id]=Date.now();ch=true;}else if(b!==0&&z[id]){delete z[id];ch=true;}});

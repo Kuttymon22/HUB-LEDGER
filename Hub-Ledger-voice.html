@@ -328,7 +328,7 @@ function normDep(a){
     if(!x||typeof x!=='object')return;
     const notes={};DENOMS.forEach(d=>{notes[d]=snum(x.notes&&x.notes[d]);});
     const ts=Number(x.ts);
-    out.push({id:String(x.id||uid()).slice(0,40),ts:isNaN(ts)?Date.now():ts,date:/^\d{4}-\d{2}-\d{2}$/.test(x.date||'')?x.date:todayStr(),amount:snum(x.amount),notes,coins:snum(x.coins),adj:snum(x.adj),dd:snum(x.dd),sys:snum(x.sys),ids:Array.isArray(x.ids)?x.ids.slice(0,500).map(i=>String(i).slice(0,40)):[]});
+    out.push({id:String(x.id||uid()).slice(0,40),ts:isNaN(ts)?Date.now():ts,date:/^\d{4}-\d{2}-\d{2}$/.test(x.date||'')?x.date:todayStr(),amount:snum(x.amount),notes,coins:snum(x.coins),adj:snum(x.adj),dd:snum(x.dd),sys:snum(x.sys),sa:snum(x.sa),ids:Array.isArray(x.ids)?x.ids.slice(0,500).map(i=>String(i).slice(0,40)):[]});
   });
   return out.slice(0,500);
 }
@@ -368,7 +368,7 @@ function normDLog(a){
 }
 function normDb(d){
   d=d||{};
-  return {srs:d.srs||[],balances:d.balances||{},entries:keep(d.entries,d),dispute:num(d.dispute),disputeLog:normDLog(d.disputeLog),lock:/^\d{10}$/.test(String(d.lock==null?'':d.lock))?String(d.lock):'',zeroAt:normZero(d.zeroAt),reports:d.reports||[],enq:d.enq||[],bagOut:normBag(d.bagOut),deposits:normDep(d.deposits)};
+  return {srs:d.srs||[],balances:d.balances||{},entries:keep(d.entries,d),dispute:num(d.dispute),disputeLog:normDLog(d.disputeLog),lock:/^\d{10}$/.test(String(d.lock==null?'':d.lock))?String(d.lock):'',zeroAt:normZero(d.zeroAt),sysAdj:snum(d.sysAdj),reports:d.reports||[],enq:d.enq||[],bagOut:normBag(d.bagOut),deposits:normDep(d.deposits)};
 }
 function snapSave(db){try{localStorage.setItem(KEY+':snap',JSON.stringify({ts:Date.now(),db:db}));}catch(e){}}
 function snapGet(){try{const j=JSON.parse(localStorage.getItem(KEY+':snap'));return j&&j.db?j:null;}catch(e){return null;}}
@@ -668,11 +668,15 @@ function Dashboard({db,setDb,say,setModal,goto,gate}){
   const [showDisp,setShowDisp]=useState(false);
   const [showTrend,setShowTrend]=useState(false);
   const [dv,setDv]=useState('');
+  const [sysEd,setSysEd]=useState(false);
+  const [sv,setSv]=useState('');
   const day=pick||todayStr();
   const de=(db.entries||[]).filter(e=>e.date===day);
   const carry=day===todayStr()?(db.entries||[]).filter(e=>!e.dep&&e.date<day&&(num(e.physical)>0||num(e.system)>0)):[];
   const live=de.filter(e=>!e.dep).concat(carry);
-  const pSys=live.reduce((a,e)=>a+e.system,0);
+  const rawSys=live.reduce((a,e)=>a+e.system,0);
+  const sAdj=live.length?snum(db.sysAdj):0;
+  const pSys=Math.max(0,rawSys+sAdj);
   const tSys=day===todayStr()?pSys:de.reduce((a,e)=>a+e.system,0),tCash=live.reduce((a,e)=>a+e.physical,0);
   const tShort=de.reduce((a,e)=>a+(e.diff<0?-e.diff:0),0),tEx=de.reduce((a,e)=>a+(e.diff>0?e.diff:0),0);
   const tNet=tEx-tShort;
@@ -680,23 +684,25 @@ function Dashboard({db,setDb,say,setModal,goto,gate}){
   const deps=(db.deposits||[]).filter(x=>x.date===day).sort((a,b)=>b.ts-a.ts);
   const undoOpen=!!deps[0]&&Date.now()-deps[0].ts<UNDO_MS;
   const canUndo=undoOpen&&!(db.entries||[]).some(e=>e.ts>deps[0].ts)&&(db.deposits||[]).every(x=>x.ts<=deps[0].ts);
-  const closeDen=()=>{setShowDen(false);setDcf(null);setDc({});setDcoin('');};
+  const closeDen=()=>{setSysEd(false);setSv('');setShowDen(false);setDcf(null);setDc({});setDcoin('');};
   const counted=DENOMS.reduce((a,d)=>a+d*num(dc[d]),0)+num(dcoin);
   const deposit=()=>{
     if(!live.length||(!tCash&&!pSys)){say('Nothing to deposit');return;}
     if(dcf!=='dep'){setDcf('dep');return;}
     const ids=live.map(e=>e.id),ts=Date.now();
-    const rec={id:uid(),ts,date:day,amount:tCash,sys:pSys,notes:agg.notes,coins:agg.coins,adj:agg.adj,dd:dDelta,ids};
-    setDb(d=>{const nd=Math.max(0,num(d.dispute)+dDelta);return {...d,dispute:nd,disputeLog:normDLog((d.disputeLog||[]).concat([{ts,date:todayStr(),amt:nd,k:'dep',ref:rec.id}])),entries:d.entries.map(e=>ids.indexOf(e.id)>=0?{...e,dep:ts}:e),deposits:[rec,...(d.deposits||[])]};});
+    const rec={id:uid(),ts,date:day,amount:tCash,sys:pSys,sa:sAdj,notes:agg.notes,coins:agg.coins,adj:agg.adj,dd:dDelta,ids};
+    setDb(d=>{const nd=Math.max(0,num(d.dispute)+dDelta);return {...d,sysAdj:0,dispute:nd,disputeLog:normDLog((d.disputeLog||[]).concat([{ts,date:todayStr(),amt:nd,k:'dep',ref:rec.id}])),entries:d.entries.map(e=>ids.indexOf(e.id)>=0?{...e,dep:ts}:e),deposits:[rec,...(d.deposits||[])]};});
     setDcf(null);closeDen();setAnim(tCash);
   };
   const undoDeposit=()=>{
     const last=deps[0];if(!last)return;
     if(!canUndo){say(undoOpen?'Undo is not available after a new entry':'Undo time is over');return;}
     if(dcf!=='undo'){setDcf('undo');return;}
-    setDb(d=>({...d,dispute:Math.max(0,num(d.dispute)-snum(last.dd)),disputeLog:(d.disputeLog||[]).filter(x=>x.ref!==last.id),entries:d.entries.map(e=>{if(last.ids.indexOf(e.id)>=0&&e.dep===last.ts){const {dep,...r}=e;return r;}return e;}),deposits:(d.deposits||[]).filter(x=>x.id!==last.id)}));
+    setDb(d=>({...d,sysAdj:snum(last.sa),dispute:Math.max(0,num(d.dispute)-snum(last.dd)),disputeLog:(d.disputeLog||[]).filter(x=>x.ref!==last.id),entries:d.entries.map(e=>{if(last.ids.indexOf(e.id)>=0&&e.dep===last.ts){const {dep,...r}=e;return r;}return e;}),deposits:(d.deposits||[]).filter(x=>x.id!==last.id)}));
     setDcf(null);say('Last deposit undone');
   };
+  const saveSys=()=>{if(sv===''){say('Enter the System COD amount');return;}const v=num(sv);setDb(d=>({...d,sysAdj:v-rawSys}));setSysEd(false);setSv('');say('System COD amount saved');};
+  const resetSys=()=>{setDb(d=>({...d,sysAdj:0}));setSysEd(false);setSv('');say('System COD back to the original amount');};
   const shareDen=async()=>{
     let a=null;
     if(counted>0)a={notes:Object.fromEntries(DENOMS.map(d=>[d,num(dc[d])])),coins:num(dcoin),total:counted};
@@ -757,6 +763,15 @@ function Dashboard({db,setDb,say,setModal,goto,gate}){
     {showDen&&<Modal title="System COD" onClose={closeDen} glass icon="bank">
       <div className="mut text-sm mb-2">Not yet sent to the bank</div>
       <div className="flex justify-between items-baseline py-1"><span className="lbl">System COD</span><span className="num text-xl font-bold">{inr(pSys)}</span></div>
+      {live.length>0&&(sysEd?<div className="rounded-xl p-3 mb-1" style={{background:'var(--surface2)'}}>
+        <div className="lbl mb-1">Set System COD amount (₹)</div>
+        <input className="inp num" inputMode="numeric" pattern="[0-9]*" placeholder={String(rawSys)} aria-label="System COD amount" value={sv} onChange={e=>setSv(e.target.value.replace(/\D/g,''))}/>
+        <div className="mut text-xs mt-1">Only the System COD amount changes. SR balances, Shortage/Excess and History stay as they are.</div>
+        <div className="flex gap-2 mt-2"><button type="button" className="btn-glass sm" style={{flex:1}} onClick={saveSys}>Save amount</button><button type="button" className="btn-glass sm quiet" style={{flex:1}} onClick={()=>{setSysEd(false);setSv('');}}>Cancel</button></div>
+      </div>:<div className="flex items-center justify-between gap-2 pb-1">
+        <span className="mut text-xs">{sAdj!==0?'Edited · system value '+inr(rawSys):'Same as the system value'}</span>
+        <span className="flex gap-2">{sAdj!==0&&<button type="button" className="btn-glass sm quiet" onClick={()=>gate(resetSys)}>Reset</button>}<button type="button" className="btn-glass sm quiet" onClick={()=>gate(()=>{setSv(String(pSys));setSysEd(true);})}>Set / Edit</button></span>
+      </div>)}
       <div className="flex justify-between items-baseline py-1"><span className="lbl">Cash collected</span><span className="num text-xl font-bold">{inr(tCash)}</span></div>
       {(tCash>0||pSys>0)?<>
         <div className="rounded-xl p-3 mt-2 text-sm font-semibold" style={{background:cdiff===0?'var(--up-bg)':'var(--surface2)',color:cdiff===0?'var(--up)':cdiff>0?'var(--up)':'var(--down)'}} aria-live="polite">
@@ -784,7 +799,7 @@ function Dashboard({db,setDb,say,setModal,goto,gate}){
       </>:<p className="mut text-center py-4">Nothing pending.{deps.length>0?' Everything so far has been sent to the bank.':''}</p>}
       {deps.length>0&&<div className="mt-4 pt-3" style={{borderTop:'1px solid var(--line)'}}>
         <div className="lbl mb-1">Bank deposits · {niceDate(day)}</div>
-        {deps.map(x=><div className="flex justify-between py-0.5 text-sm" key={x.id}><span className="mut">{clock(x.ts)}</span><span className="num">{inr(x.amount)}{x.dd?<span className="mut"> · dispute {x.dd<0?'−':'+'}{inr(Math.abs(x.dd))}</span>:null}</span></div>)}
+        {deps.map(x=><div className="flex justify-between py-0.5 text-sm" key={x.id}><span className="mut">{clock(x.ts)}</span><span className="num">{inr(x.amount)}{x.sa?<span className="mut"> · edited</span>:null}{x.dd?<span className="mut"> · dispute {x.dd<0?'−':'+'}{inr(Math.abs(x.dd))}</span>:null}</span></div>)}
         {canUndo?<button className={'btn-glass sm mt-2 '+(dcf==='undo'?'danger':'quiet')} style={{width:'100%'}} onClick={undoDeposit}>{dcf==='undo'?'Tap again to undo the last deposit':'Undo deposit'}</button>:<div className="mut text-xs mt-2">{undoOpen?'Undo is not available because a new entry was added after this deposit.':'Undo time is over (3 hours after the deposit).'}</div>}
       </div>}
       {tCash>0&&<button className="btn btn-p w-full mt-4" onClick={shareDen}><Ic n="Share2" size={18}/>Share (PNG)</button>}
@@ -1426,7 +1441,7 @@ const TABS=[['dash','Dashboard','LayoutDashboard'],['sr','SR Master','Users','SR
 function Main({init,user,sync,onLogout}){
   const [db,setDb]=useState(()=>normDb(init));
   const [st,setSt]=useState(sync.state);
-  useEffect(()=>{sync.onStatus=setSt;sync.onRemote=d=>setDb(cur=>normDb({...d,lock:d.lock?d.lock:cur.lock,dispute:d.dispute===undefined?cur.dispute:d.dispute,disputeLog:d.disputeLog===undefined?cur.disputeLog:d.disputeLog}));setSt(sync.state);return()=>{sync.onStatus=()=>{};sync.onRemote=null;};},[]);
+  useEffect(()=>{sync.onStatus=setSt;sync.onRemote=d=>setDb(cur=>normDb({...d,lock:d.lock?d.lock:cur.lock,sysAdj:d.sysAdj===undefined?cur.sysAdj:d.sysAdj,dispute:d.dispute===undefined?cur.dispute:d.dispute,disputeLog:d.disputeLog===undefined?cur.disputeLog:d.disputeLog}));setSt(sync.state);return()=>{sync.onStatus=()=>{};sync.onRemote=null;};},[]);
   const [tab,setTab]=useState('dash');
   const [modal,setModal]=useState(null);
   const [toast,setToast]=useState(null);

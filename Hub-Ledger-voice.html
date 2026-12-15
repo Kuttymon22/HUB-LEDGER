@@ -688,11 +688,13 @@ function Dashboard({db,setDb,say,setModal,goto,gate}){
   const counted=DENOMS.reduce((a,d)=>a+d*num(dc[d]),0)+num(dcoin);
   const deposit=()=>{
     if(!live.length||(!tCash&&!pSys)){say('Nothing to deposit');return;}
+    if(counted<=0){say('Enter the counted notes first. The dispute changes from this count.');return;}
     if(dcf!=='dep'){setDcf('dep');return;}
     const ids=live.map(e=>e.id),ts=Date.now();
-    const rec={id:uid(),ts,date:day,amount:tCash,sys:pSys,sa:sAdj,notes:agg.notes,coins:agg.coins,adj:agg.adj,dd:dDelta,ids};
+    const cNotes=Object.fromEntries(DENOMS.map(d=>[d,num(dc[d])]));
+    const rec={id:uid(),ts,date:day,amount:counted,sys:pSys,sa:sAdj,notes:cNotes,coins:num(dcoin),adj:0,dd:dDelta,ids};
     setDb(d=>{const nd=Math.max(0,num(d.dispute)+dDelta);return {...d,sysAdj:0,dispute:nd,disputeLog:normDLog((d.disputeLog||[]).concat([{ts,date:todayStr(),amt:nd,k:'dep',ref:rec.id}])),entries:d.entries.map(e=>ids.indexOf(e.id)>=0?{...e,dep:ts}:e),deposits:[rec,...(d.deposits||[])]};});
-    setDcf(null);closeDen();setAnim(tCash);
+    setDcf(null);closeDen();setAnim(counted);
   };
   const undoDeposit=()=>{
     const last=deps[0];if(!last)return;
@@ -718,7 +720,7 @@ function Dashboard({db,setDb,say,setModal,goto,gate}){
   const dBase=num(db.dispute);
   const dWin=dispWindow(db.disputeLog,14,todayStr());
   const shareSummary=async()=>{try{const r=await shareImg(drawSummary({day,sys:tSys,cash:tCash,sh:sumShort,shN:sh,ex:sumEx,exN:ex,disp:dBase,pts:dWin.pts,from:dWin.from,t0:dWin.t0}),'hub-summary-'+day+'.png');if(r==='copied')say('Image copied. Paste it in WhatsApp.');else if(r==='saved')say('Sharing is not available here. Image saved instead.');else if(r==='failed')say('Could not create the image');}catch(e){say('Could not share the image');}};
-  const cdiff=live.length?tCash-pSys:0;
+  const cdiff=live.length&&counted>0?counted-pSys:0;
   const dDelta=cdiff>0?-Math.min(cdiff,dBase):cdiff<0?-cdiff:0;
   const rep=db.reports||[];
   const bag=db.bagOut||[];
@@ -775,10 +777,10 @@ function Dashboard({db,setDb,say,setModal,goto,gate}){
       <div className="flex justify-between items-baseline py-1"><span className="lbl">Cash collected</span><span className="num text-xl font-bold">{inr(tCash)}</span></div>
       {(tCash>0||pSys>0)?<>
         <div className="rounded-xl p-3 mt-2 text-sm font-semibold" style={{background:cdiff===0?'var(--up-bg)':'var(--surface2)',color:cdiff===0?'var(--up)':cdiff>0?'var(--up)':'var(--down)'}} aria-live="polite">
-          {cdiff===0?'Collected cash matches System COD · no change in dispute':cdiff>0?'Excess '+inr(cdiff)+(dDelta?' · dispute reduces by '+inr(-dDelta):' · dispute is already ₹0'):'Shortage '+inr(-cdiff)+' · dispute increases by '+inr(-cdiff)}
+          {counted<=0?'Enter the denomination count below. The dispute changes by Counted cash − System COD when you tap Bank Deposit.':cdiff===0?'Counted cash matches System COD · no change in dispute':cdiff>0?'Excess '+inr(cdiff)+(dDelta?' · dispute reduces by '+inr(-dDelta):' · dispute is already ₹0'):'Shortage '+inr(-cdiff)+' · dispute increases by '+inr(-cdiff)}
         </div>
-        {tCash>0&&<>
-          <div className="mut text-xs mt-4 mb-1">Count the cash in hand to check it. Nothing here is saved and it does not change the dispute.</div>
+        {<>
+          <div className="mut text-xs mt-4 mb-1">Count the cash in hand by denomination. This count is compared with System COD at Bank Deposit and sets the change in dispute.</div>
           {DENOMS.map(d=><div className="denom" key={'k'+d}>
             <div className="dv">₹{d}</div>
             <input className="inp num" inputMode="numeric" pattern="[0-9]*" placeholder="0" aria-label={'Counted ₹'+d+' notes'} value={dc[d]||''} onChange={e=>setDc({...dc,[d]:e.target.value.replace(/\D/g,'')})}/>
@@ -789,10 +791,10 @@ function Dashboard({db,setDb,say,setModal,goto,gate}){
             <input className="inp num" inputMode="numeric" pattern="[0-9]*" placeholder="0" aria-label="Counted coins in rupees" value={dcoin} onChange={e=>setDcoin(e.target.value.replace(/\D/g,''))}/>
             <div className="sub">{inr(num(dcoin))}</div>
           </div>
-          <div className="rounded-xl p-3 mt-3 text-sm" style={{background:counted===tCash?'var(--up-bg)':'var(--surface2)',color:counted===tCash?'var(--up)':'inherit'}} aria-live="polite">
+          <div className="rounded-xl p-3 mt-3 text-sm" style={{background:counted===pSys?'var(--up-bg)':'var(--surface2)',color:counted===pSys?'var(--up)':'inherit'}} aria-live="polite">
             <div className="flex justify-between py-0.5"><span>Counted</span><span className="num">{inr(counted)}</span></div>
-            <div className="flex justify-between py-0.5 font-bold"><span>{counted>tCash?'Extra':'Remaining'}</span><span className="num">{inr(Math.abs(tCash-counted))}</span></div>
-            {counted===tCash&&counted>0&&<div className="font-semibold mt-1">✓ Count matches</div>}
+            <div className="flex justify-between py-0.5 font-bold"><span>{counted>pSys?'Excess':'Shortage'}</span><span className="num">{inr(Math.abs(pSys-counted))}</span></div>
+            {counted===pSys&&counted>0&&<div className="font-semibold mt-1">✓ Count matches System COD</div>}
           </div>
         </>}
         <button type="button" className={'btn-glass mt-3 '+(dcf==='dep'?'danger':'')} style={{width:'100%'}} onClick={deposit}><Ic n="Landmark" size={16}/>{dcf==='dep'?'Tap again to confirm':'Bank Deposit'}</button>
@@ -955,7 +957,7 @@ function DriveFly({offline,onDone}){
   useEffect(()=>{const t=setTimeout(onDone,offline?1500:1300);return()=>clearTimeout(t);},[]);
   return <div className="sv-toast" role="status" aria-live="polite">
     {offline||rm?<div style={{fontSize:30,color:'#16a34a',lineHeight:1.1}}>✓</div>:<div dangerouslySetInnerHTML={{__html:DRIVE_FLY}}/>}
-    <div className="sv-t" style={offline||rm?{opacity:1,animation:'none'}:null}>{offline?'Saved on this device · will sync when online':'Saved to Drive'}</div>
+    <div className="sv-t" style={offline||rm?{opacity:1,animation:'none'}:null}>{offline?'ഈ ഫോണിൽ സേവ് ചെയ്തു · ഓൺലൈൻ ആകുമ്പോൾ സിങ്ക് ആകും':'Drive-ലേക്ക് സേവ് ചെയ്തു'}</div>
   </div>;
 }
 function Counter({db,setDb,say,setModal,mode,goto}){
@@ -982,73 +984,73 @@ function Counter({db,setDb,say,setModal,mode,goto}){
   const build=()=>({id:uid(),ts:Date.now(),date,srId,srName:sr.name,srSid:sr.sid,system,pending,expected,notes:Object.fromEntries(DENOMS.map(d=>[d,num(cnt[d])])),coins:num(coins),physical,diff,balanceAfter:newBal,...(change>0&&!chgBad?{change,gross}:{})});
   const ready=sr&&(system>0||gross>0);
   const doSave=()=>{
-    if(!sr){say('Select an SR first');return;}
-    if(!ready){say('Enter the System COD and count the cash');return;}
-    if(chgBad){say('Change returned cannot be more than the cash received');return;}
+    if(!sr){say('ആദ്യം SR തിരഞ്ഞെടുക്കുക');return;}
+    if(!ready){say('System COD തുക നൽകി ക്യാഷ് എണ്ണി ചേർക്കുക');return;}
+    if(chgBad){say('തിരികെ നൽകിയ ചില്ലറ കിട്ടിയ ക്യാഷിനേക്കാൾ കൂടുതലാകാൻ പാടില്ല');return;}
     const e=build();
     setDb(d=>({...d,entries:[e,...d.entries],balances:{...d.balances,[srId]:newBal}}));
     setSrId('');setSys('');setCnt({});setCoins('');setChg('');setPm('carry');
     setSvAnim({k:Date.now(),offline:!navigator.onLine});
-    say('Saved. '+e.srName+' is now '+(newBal<0?'▼ -'+inr(newBal):newBal>0?'▲ +'+inr(newBal):'— ₹0'));
+    say('സേവ് ചെയ്തു. '+e.srName+' ന്റെ ബാലൻസ് ഇപ്പോൾ '+(newBal<0?'▼ -'+inr(newBal):newBal>0?'▲ +'+inr(newBal):'— ₹0'));
   };
   const touched=!!sys||!!coins||!!chg||Object.keys(cnt).some(k=>cnt[k]);
   const clearAll=()=>{
     if(!touched)return;
     if(ccf!=='clr'){setCcf('clr');return;}
-    setSys('');setCnt({});setCoins('');setChg('');setCcf(null);say('Cleared. Nothing was saved.');
+    setSys('');setCnt({});setCoins('');setChg('');setCcf(null);say('ക്ലിയർ ചെയ്തു. ഒന്നും സേവ് ചെയ്തിട്ടില്ല.');
   };
-  const doImg=()=>{if(!sr){say('Select an SR first');return;}setModal({type:'img',src:drawReceipt(build()),name:`${sr.name}-${date}.png`.replace(/[^A-Za-z0-9._-]+/g,'-')});};
-  if(!db.srs.length)return <Empty title="Add SRs first" text="The cash counter picks SRs from SR Master."><button className="btn btn-p" onClick={()=>goto('sr')}>Open SR Master</button></Empty>;
+  const doImg=()=>{if(!sr){say('ആദ്യം SR തിരഞ്ഞെടുക്കുക');return;}setModal({type:'img',src:drawReceipt(build()),name:`${sr.name}-${date}.png`.replace(/[^A-Za-z0-9._-]+/g,'-')});};
+  if(!db.srs.length)return <Empty title="ആദ്യം SR-കളെ ചേർക്കുക" text="ക്യാഷ് കൗണ്ടറിൽ SR-കളെ തിരഞ്ഞെടുക്കുന്നത് SR Master-ൽ നിന്നാണ്."><button className="btn btn-p" onClick={()=>goto('sr')}>SR Master തുറക്കുക</button></Empty>;
   const left=<div className="flex flex-col gap-4">
     <div className="card grid gap-3 sm:grid-cols-2">
-      <Field label="Date"><input className="inp" id="c-date" type="date" value={date} onChange={e=>setDate(e.target.value)}/></Field>
-      <Field label="SR Name"><select className="inp" id="c-sr" value={srId} onChange={e=>{setSrId(e.target.value);setPm('carry');}}><option value="">Select SR…</option>{db.srs.map(s=><option key={s.id} value={s.id}>{s.name}{s.sid?' ('+s.sid+')':''}</option>)}</select></Field>
-      <div className="sm:col-span-2"><Field label="System COD amount (₹)"><input className="inp num" id="c-sys" inputMode="numeric" pattern="[0-9]*" placeholder="As shown in Xpressbees system" value={sys} onChange={e=>setSys(e.target.value.replace(/\D/g,''))}/></Field></div>
+      <Field label="തീയതി"><input className="inp" id="c-date" type="date" value={date} onChange={e=>setDate(e.target.value)}/></Field>
+      <Field label="SR പേര്"><select className="inp" id="c-sr" value={srId} onChange={e=>{setSrId(e.target.value);setPm('carry');}}><option value="">SR തിരഞ്ഞെടുക്കുക…</option>{db.srs.map(s=><option key={s.id} value={s.id}>{s.name}{s.sid?' ('+s.sid+')':''}</option>)}</select></Field>
+      <div className="sm:col-span-2"><Field label="System COD തുക (₹)"><input className="inp num" id="c-sys" inputMode="numeric" pattern="[0-9]*" placeholder="Xpressbees സിസ്റ്റത്തിൽ കാണിക്കുന്ന തുക" value={sys} onChange={e=>setSys(e.target.value.replace(/\D/g,''))}/></Field></div>
       {sr&&bal!==0&&<div className="sm:col-span-2 rounded-xl p-3" style={{background:bal<0?'var(--down-bg)':'var(--up-bg)',color:bal<0?'var(--down)':'var(--up)'}}>
-        <div className="font-semibold">{bal<0?'▼ Pending shortage ':'▲ Pending excess '}{inr(bal)} for {sr.name}</div>
+        <div className="font-semibold">{bal<0?'▼ ബാക്കിയുള്ള ഷോർട്ടേജ് ':'▲ ബാക്കിയുള്ള എക്സസ് '}{inr(bal)} ({sr.name})</div>
         <div className="seg mt-2" style={{background:'rgba(0,0,0,.08)'}}>
-          <button className={pm==='carry'?'on':''} onClick={()=>setPm('carry')} style={{color:pm==='carry'?'var(--fg)':'inherit'}}>Carry forward</button>
-          <button className={pm==='collect'?'on':''} onClick={()=>setPm('collect')} style={{color:pm==='collect'?'var(--fg)':'inherit'}}>{bal<0?'Collect it today':'Return it today'}</button>
+          <button className={pm==='carry'?'on':''} onClick={()=>setPm('carry')} style={{color:pm==='carry'?'var(--fg)':'inherit'}}>അടുത്ത ദിവസത്തേക്ക് മാറ്റുക</button>
+          <button className={pm==='collect'?'on':''} onClick={()=>setPm('collect')} style={{color:pm==='collect'?'var(--fg)':'inherit'}}>{bal<0?'ഇന്ന് വാങ്ങുക':'ഇന്ന് തിരികെ നൽകുക'}</button>
         </div>
-        <div className="text-xs mt-2" style={{color:'var(--fg)',opacity:.75}}>{pm==='carry'?'Today’s difference is added to the running balance.':'The pending amount is included in today’s expected cash, so the balance restarts from today’s result.'}</div>
+        <div className="text-xs mt-2" style={{color:'var(--fg)',opacity:.75}}>{pm==='carry'?'ഇന്നത്തെ വ്യത്യാസം നിലവിലെ ബാലൻസിനോട് കൂട്ടിച്ചേർക്കും.':'ബാക്കിയുള്ള തുക ഇന്ന് പ്രതീക്ഷിക്കുന്ന ക്യാഷിൽ ഉൾപ്പെടുത്തും; അതിനാൽ ബാലൻസ് ഇന്നത്തെ ഫലത്തിൽ നിന്ന് വീണ്ടും തുടങ്ങും.'}</div>
       </div>}
     </div>
     <div className="card">
-      <div className="flex items-center justify-between mb-1"><div className="h text-base">Denominations</div><span className="mut text-sm">count of notes</span></div>
+      <div className="flex items-center justify-between mb-1"><div className="h text-base">ഡിനോമിനേഷൻ</div><span className="mut text-sm">നോട്ടുകളുടെ എണ്ണം</span></div>
       {DENOMS.map(d=><div className="denom" key={d}>
         <div className="dv">₹{d}</div>
-        <input className="inp num" inputMode="numeric" pattern="[0-9]*" placeholder="0" aria-label={'Count of ₹'+d+' notes'} value={cnt[d]||''} onChange={e=>setCnt({...cnt,[d]:e.target.value.replace(/\D/g,'')})}/>
+        <input className="inp num" inputMode="numeric" pattern="[0-9]*" placeholder="0" aria-label={'₹'+d+' നോട്ടുകളുടെ എണ്ണം'} value={cnt[d]||''} onChange={e=>setCnt({...cnt,[d]:e.target.value.replace(/\D/g,'')})}/>
         <div className="sub">{inr(d*num(cnt[d]))}</div>
       </div>)}
       <div className="denom">
-        <div><div className="dv" style={{fontSize:'.95rem'}}>Coins</div><div className="mut" style={{fontSize:'.68rem'}}>₹5/₹2/₹1 total</div></div>
-        <input className="inp num" inputMode="numeric" pattern="[0-9]*" placeholder="0" aria-label="Coins total in rupees" value={coins} onChange={e=>setCoins(e.target.value.replace(/\D/g,''))}/>
+        <div><div className="dv" style={{fontSize:'.95rem'}}>നാണയങ്ങൾ</div><div className="mut" style={{fontSize:'.68rem'}}>₹5/₹2/₹1 ആകെ</div></div>
+        <input className="inp num" inputMode="numeric" pattern="[0-9]*" placeholder="0" aria-label="നാണയങ്ങളുടെ ആകെ തുക (രൂപ)" value={coins} onChange={e=>setCoins(e.target.value.replace(/\D/g,''))}/>
         <div className="sub">{inr(num(coins))}</div>
       </div>
-      <div className="flex items-center justify-between mt-4 pt-3 mb-1" style={{borderTop:'1px dashed var(--line)'}}><div className="h text-base">Change returned</div><span className="mut text-sm" style={chgBad?{color:'var(--down)'}:null}>{chgBad?'more than received':change>0?'− '+inr(change):'cash given back'}</span></div>
+      <div className="flex items-center justify-between mt-4 pt-3 mb-1" style={{borderTop:'1px dashed var(--line)'}}><div className="h text-base">തിരികെ നൽകിയ ചില്ലറ</div><span className="mut text-sm" style={chgBad?{color:'var(--down)'}:null}>{chgBad?'കിട്ടിയതിനേക്കാൾ കൂടുതൽ':change>0?'− '+inr(change):'തിരികെ നൽകിയ ക്യാഷ്'}</span></div>
       <div className="denom">
-        <div><div className="dv" style={{fontSize:'.95rem'}}>Amount</div><div className="mut" style={{fontSize:'.68rem'}}>total given back</div></div>
-        <input className="inp num" inputMode="numeric" pattern="[0-9]*" placeholder="0" aria-label="Change returned amount" value={chg} onChange={e=>setChg(e.target.value.replace(/\D/g,''))}/>
+        <div><div className="dv" style={{fontSize:'.95rem'}}>തുക</div><div className="mut" style={{fontSize:'.68rem'}}>തിരികെ നൽകിയ ആകെ</div></div>
+        <input className="inp num" inputMode="numeric" pattern="[0-9]*" placeholder="0" aria-label="തിരികെ നൽകിയ ചില്ലറയുടെ തുക" value={chg} onChange={e=>setChg(e.target.value.replace(/\D/g,''))}/>
         <div className="sub">{change>0?'− '+inr(change):inr(0)}</div>
       </div>
     </div>
   </div>;
   const right=<div className={'card flex flex-col '+(mode==='desktop'?'sticky-sum':'')}>
-    <div className="h text-base mb-1">Summary</div>
-    {change>0&&!chgBad&&<><div className="row"><span className="mut">Cash received</span><span className="num font-semibold">{inr(gross)}</span></div>
-    <div className="row"><span className="mut">Change returned</span><span className="num font-semibold">− {inr(change)}</span></div></>}
-    <div className="row"><span className="mut">Total Physical Cash</span><span className="num text-xl font-bold">{inr(physical)}</span></div>
-    <div className="row"><span className="mut">System COD Amount</span><span className="num font-semibold">{inr(system)}</span></div>
-    {pending!==0&&<div className="row"><span className="mut">Pending {pending>0?'shortage':'excess'} included</span><span className="num font-semibold">{pending>0?'+':'−'} {inr(pending)}</span></div>}
-    <div className="row" style={{borderTop:'1px solid var(--line)',marginTop:6,paddingTop:12}}><span style={{color:'var(--down)',fontWeight:600}}>Shortage</span><span className="num font-bold" style={{color:diff<0?'var(--down)':'var(--muted)'}}>▼ {inr(diff<0?diff:0)}</span></div>
-    <div className="row"><span style={{color:'var(--up)',fontWeight:600}}>Excess</span><span className="num font-bold" style={{color:diff>0?'var(--up)':'var(--muted)'}}>▲ {inr(diff>0?diff:0)}</span></div>
-    {sr&&<div className="row"><span className="mut">{sr.name}’s balance after saving</span><Ticker v={newBal}/></div>}
+    <div className="h text-base mb-1">സംഗ്രഹം</div>
+    {change>0&&!chgBad&&<><div className="row"><span className="mut">കിട്ടിയ ക്യാഷ്</span><span className="num font-semibold">{inr(gross)}</span></div>
+    <div className="row"><span className="mut">തിരികെ നൽകിയ ചില്ലറ</span><span className="num font-semibold">− {inr(change)}</span></div></>}
+    <div className="row"><span className="mut">ആകെ ക്യാഷ് (കയ്യിലുള്ളത്)</span><span className="num text-xl font-bold">{inr(physical)}</span></div>
+    <div className="row"><span className="mut">System COD തുക</span><span className="num font-semibold">{inr(system)}</span></div>
+    {pending!==0&&<div className="row"><span className="mut">ബാക്കിയുള്ള {pending>0?'ഷോർട്ടേജ്':'എക്സസ്'} ഉൾപ്പെടുത്തി</span><span className="num font-semibold">{pending>0?'+':'−'} {inr(pending)}</span></div>}
+    <div className="row" style={{borderTop:'1px solid var(--line)',marginTop:6,paddingTop:12}}><span style={{color:'var(--down)',fontWeight:600}}>ഷോർട്ടേജ്</span><span className="num font-bold" style={{color:diff<0?'var(--down)':'var(--muted)'}}>▼ {inr(diff<0?diff:0)}</span></div>
+    <div className="row"><span style={{color:'var(--up)',fontWeight:600}}>എക്സസ്</span><span className="num font-bold" style={{color:diff>0?'var(--up)':'var(--muted)'}}>▲ {inr(diff>0?diff:0)}</span></div>
+    {sr&&<div className="row"><span className="mut">{sr.name}’s ബാലൻസ് (സേവ് ചെയ്ത ശേഷം)</span><Ticker v={newBal}/></div>}
     <div className="flex gap-3 mt-4" style={{alignItems:'center'}}>
-      <button type="button" className="btn-glass" onClick={doSave}><Ic n="Save" size={16}/>Save Entry</button>
-      <button type="button" className={'btn-glass danger'} disabled={!touched} onClick={clearAll} aria-label="Clear all entered amounts"><Ic n="RotateCcw" size={16}/>{ccf==='clr'?'Tap again to clear':'Clear'}</button>
+      <button type="button" className="btn-glass" onClick={doSave}><Ic n="Save" size={16}/>എൻട്രി സേവ് ചെയ്യുക</button>
+      <button type="button" className={'btn-glass danger'} disabled={!touched} onClick={clearAll} aria-label="നൽകിയ എല്ലാ തുകകളും ക്ലിയർ ചെയ്യുക"><Ic n="RotateCcw" size={16}/>{ccf==='clr'?'ക്ലിയർ ചെയ്യാൻ വീണ്ടും അമർത്തുക':'ക്ലിയർ'}</button>
     </div>
     <div className="flex flex-col gap-2 mt-3">
-      <button className="btn" onClick={doImg}><Ic n="Share2"/>Share Receipt (PNG)</button>
+      <button className="btn" onClick={doImg}><Ic n="Share2"/>രസീത് ഷെയർ ചെയ്യുക (PNG)</button>
     </div>
   </div>;
   const out=mode==='desktop'?<div className="grid gap-5" style={{gridTemplateColumns:'minmax(0,1fr) 380px',alignItems:'start'}}>{left}{right}</div>:<div className="flex flex-col gap-4">{left}{right}</div>;
